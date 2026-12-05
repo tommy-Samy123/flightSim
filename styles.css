@@ -132,6 +132,12 @@ body {
   animation: pulse-warn 0.9s ease-in-out infinite alternate;
 }
 
+.ann-pill.ann-amber {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: rgba(245, 158, 11, 0.72);
+  color: #fde68a;
+}
+
 @keyframes pulse-warn {
   from {
     opacity: 0.75;
@@ -176,34 +182,35 @@ body {
   color: var(--accent-cyan);
 }
 
-/* Center Virtual Yoke & Artificial Horizon */
-.yoke-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 5;
+/* Bottom Attitude & Virtual Yoke Indicator */
+.attitude-card {
+  background: var(--bg-glass);
+  border: 1px solid var(--border-glass);
+  backdrop-filter: blur(12px);
+  border-radius: 14px;
+  padding: 6px;
   display: grid;
   place-items: center;
-  pointer-events: none;
 }
 
 .yoke-ring {
   position: relative;
-  width: 148px;
-  height: 148px;
+  width: 84px;
+  height: 84px;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.28);
+  box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.35);
   display: grid;
   place-items: center;
 }
 
 .horizon-clip {
-  width: 112px;
-  height: 112px;
+  width: 72px;
+  height: 72px;
   border-radius: 50%;
   overflow: hidden;
-  border: 1px solid rgba(148, 179, 214, 0.24);
-  opacity: 0.52;
+  border: 1px solid rgba(148, 179, 214, 0.28);
+  opacity: 0.88;
   position: relative;
 }
 
@@ -217,12 +224,12 @@ body {
 
 .horizon-sky {
   flex: 1;
-  background: linear-gradient(180deg, rgba(14, 116, 144, 0.55), rgba(56, 189, 248, 0.35));
+  background: linear-gradient(180deg, rgba(14, 116, 144, 0.72), rgba(56, 189, 248, 0.45));
 }
 
 .horizon-ground {
   flex: 1;
-  background: linear-gradient(180deg, rgba(120, 83, 47, 0.5), rgba(66, 44, 24, 0.65));
+  background: linear-gradient(180deg, rgba(120, 83, 47, 0.65), rgba(66, 44, 24, 0.78));
 }
 
 .horizon-line {
@@ -231,7 +238,7 @@ body {
   right: 0;
   top: 50%;
   height: 2px;
-  background: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.88);
   transform: translateY(-50%);
 }
 
@@ -242,20 +249,20 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
+  gap: 8px;
   font-family: var(--font-mono);
-  font-size: 0.55rem;
-  color: rgba(255, 255, 255, 0.72);
+  font-size: 0.45rem;
+  color: rgba(255, 255, 255, 0.75);
 }
 
 .pitch-tick {
   border-bottom: 1px solid rgba(255, 255, 255, 0.45);
-  padding: 0 8px;
+  padding: 0 6px;
 }
 
 .aircraft-symbol {
   position: absolute;
-  width: 28px;
+  width: 22px;
   height: 2px;
   background: var(--accent-amber);
   box-shadow: 0 0 6px rgba(245, 158, 11, 0.8);
@@ -265,9 +272,9 @@ body {
   content: "";
   position: absolute;
   left: 50%;
-  top: -3px;
-  width: 6px;
-  height: 6px;
+  top: -2.5px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: var(--accent-amber);
   transform: translateX(-50%);
@@ -275,12 +282,12 @@ body {
 
 .yoke-dot {
   position: absolute;
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
   border: 2px solid var(--accent-cyan);
-  background: rgba(56, 189, 248, 0.35);
-  box-shadow: 0 0 8px rgba(56, 189, 248, 0.7);
+  background: rgba(56, 189, 248, 0.4);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.75);
   will-change: transform;
 }
 

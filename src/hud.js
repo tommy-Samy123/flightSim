@@ -1,5 +1,6 @@
 export function createHud({
   onCameraClick,
+  onResetCamClick,
   onMouseModeClick,
   onInvertYClick,
   onResetClick,
@@ -9,6 +10,8 @@ export function createHud({
     annFlightMode: document.getElementById('ann-flight-mode'),
     annStall: document.getElementById('ann-stall'),
     annGear: document.getElementById('ann-gear'),
+    annBounce: document.getElementById('ann-bounce'),
+    annGearLock: document.getElementById('ann-gear-lock'),
     annBrakes: document.getElementById('ann-brakes'),
     valIas: document.getElementById('val-ias'),
     valAlt: document.getElementById('val-alt'),
@@ -21,9 +24,11 @@ export function createHud({
     valFlaps: document.getElementById('val-flaps'),
     valGear: document.getElementById('val-gear'),
     valRpm: document.getElementById('val-rpm'),
+    yokeOverlay: document.getElementById('yoke-overlay'),
     yokeDot: document.getElementById('yoke-dot'),
     horizonBall: document.getElementById('horizon-ball'),
     btnCamera: document.getElementById('btn-camera'),
+    btnResetCam: document.getElementById('btn-reset-cam'),
     btnMouseMode: document.getElementById('btn-mouse-mode'),
     btnInvertY: document.getElementById('btn-invert-y'),
     btnReset: document.getElementById('btn-reset'),
@@ -37,6 +42,7 @@ export function createHud({
   }
 
   els.btnCamera.addEventListener('click', () => onCameraClick?.());
+  els.btnResetCam.addEventListener('click', () => onResetCamClick?.());
   els.btnMouseMode.addEventListener('click', () => onMouseModeClick?.());
   els.btnInvertY.addEventListener('click', () => onInvertYClick?.());
   els.btnReset.addEventListener('click', () => onResetClick?.());
@@ -47,6 +53,7 @@ export function createHud({
     toggleHelp,
     setCameraLabel(label) {
       els.btnCamera.textContent = `CAM: ${label}`;
+      els.btnResetCam.classList.toggle('hidden', label !== 'WIDE' && label !== 'COCKPIT');
     },
     setMouseModeLabel(locked) {
       els.btnMouseMode.textContent = locked ? 'MOUSE: LOCKED' : 'MOUSE: FREE';
@@ -96,7 +103,10 @@ export function createHud({
       }
 
       // Annunciators
-      if (state.onGround) {
+      if (state.invertedOnGround) {
+        els.annFlightMode.textContent = 'INVERTED';
+        els.annFlightMode.classList.remove('airborne');
+      } else if (state.onGround) {
         els.annFlightMode.textContent = state.onPaved ? 'ON RUNWAY' : 'ON TERRAIN';
         els.annFlightMode.classList.remove('airborne');
       } else {
@@ -107,15 +117,20 @@ export function createHud({
       els.annStall.classList.toggle('hidden', !state.stalling);
       const gearWarning = !state.gearDown && !state.onGround && state.aglFeet < 180;
       els.annGear.classList.toggle('hidden', !gearWarning);
+      els.annBounce.classList.toggle('hidden', state.bounceTimer <= 0);
+      if (state.bounceTimer > 0) {
+        els.annBounce.textContent = `${state.bounceLabel} · -${state.lastBounceFpm} FPM`;
+      }
+      els.annGearLock.classList.toggle('hidden', state.gearBlockedTimer <= 0);
       els.annBrakes.classList.toggle('hidden', !(state.brakes && state.onGround));
 
-      // Virtual Yoke Dot (max 56px radius inside 148px ring)
-      const yokeX = state.rollInput * 56;
-      const yokeY = state.pitchInput * 56;
+      // Virtual Yoke Dot (max 34px radius inside 84px bottom ring)
+      const yokeX = state.rollInput * 34;
+      const yokeY = state.pitchInput * 34;
       els.yokeDot.style.transform = `translate(${yokeX.toFixed(1)}px, ${yokeY.toFixed(1)}px)`;
 
       // Artificial Horizon attitude indicator
-      const pitchShift = Math.max(-42, Math.min(42, state.pitchDeg * 1.1));
+      const pitchShift = Math.max(-24, Math.min(24, state.pitchDeg * 0.72));
       els.horizonBall.style.transform = `rotate(${state.rollDeg.toFixed(1)}deg) translateY(${pitchShift.toFixed(1)}px)`;
     },
   };

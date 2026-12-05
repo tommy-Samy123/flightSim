@@ -31,38 +31,20 @@
       <span class="ann-pill" id="ann-flight-mode">ON GROUND</span>
       <span class="ann-pill ann-warn hidden" id="ann-stall">STALL</span>
       <span class="ann-pill ann-warn hidden" id="ann-gear">GEAR UP</span>
+      <span class="ann-pill ann-warn hidden" id="ann-bounce">HARD LANDING</span>
+      <span class="ann-pill ann-amber hidden" id="ann-gear-lock">WOW · GEAR LOCKED</span>
       <span class="ann-pill hidden" id="ann-brakes">BRAKES</span>
     </div>
 
     <div class="toolbar-actions">
       <button type="button" class="hud-btn" id="btn-camera" title="Cycle Camera (C)">CAM: CHASE</button>
+      <button type="button" class="hud-btn hidden" id="btn-reset-cam" title="Reset Camera View (Space)">RESET CAM</button>
       <button type="button" class="hud-btn" id="btn-mouse-mode" title="Toggle Mouse Lock (L)">MOUSE: FREE</button>
       <button type="button" class="hud-btn" id="btn-invert-y" title="Invert Pitch Axis">PITCH: NORM</button>
       <button type="button" class="hud-btn" id="btn-reset" title="Reset to Runway (R)">RESET</button>
       <button type="button" class="hud-btn" id="btn-help" title="Toggle Controls (H)">?</button>
     </div>
   </header>
-
-  <!-- Center Virtual Yoke & Artificial Horizon Reticle -->
-  <div class="yoke-overlay" aria-hidden="true">
-    <div class="yoke-ring">
-      <div class="horizon-clip">
-        <div class="horizon-ball" id="horizon-ball">
-          <div class="horizon-sky"></div>
-          <div class="horizon-ground"></div>
-          <div class="horizon-line"></div>
-          <div class="pitch-ladder">
-            <span class="pitch-tick">+20</span>
-            <span class="pitch-tick">+10</span>
-            <span class="pitch-tick">-10</span>
-            <span class="pitch-tick">-20</span>
-          </div>
-        </div>
-      </div>
-      <div class="aircraft-symbol"></div>
-      <div class="yoke-dot" id="yoke-dot"></div>
-    </div>
-  </div>
 
   <!-- Bottom MSFS-style Glass Cockpit Strip -->
   <footer class="hud-bottom">
@@ -86,6 +68,27 @@
         <span class="gauge-label">HDG</span>
         <span class="gauge-value" id="val-hdg">360°</span>
         <span class="gauge-unit" id="val-rwy-dist">RWY 0.0 NM</span>
+      </div>
+    </section>
+
+    <!-- Attitude & Virtual Yoke Indicator (always visible in bottom HUD) -->
+    <section class="attitude-card" aria-label="Attitude and Yoke Indicator">
+      <div class="yoke-ring" id="yoke-overlay">
+        <div class="horizon-clip">
+          <div class="horizon-ball" id="horizon-ball">
+            <div class="horizon-sky"></div>
+            <div class="horizon-ground"></div>
+            <div class="horizon-line"></div>
+            <div class="pitch-ladder">
+              <span class="pitch-tick">+20</span>
+              <span class="pitch-tick">+10</span>
+              <span class="pitch-tick">-10</span>
+              <span class="pitch-tick">-20</span>
+            </div>
+          </div>
+        </div>
+        <div class="aircraft-symbol"></div>
+        <div class="yoke-dot" id="yoke-dot"></div>
       </div>
     </section>
 
@@ -136,6 +139,8 @@
       <li><kbd>G</kbd> <span>Toggle Landing Gear</span></li>
       <li><kbd>B</kbd> <span>Hold Wheel Brakes</span></li>
       <li><kbd>C</kbd> <span>Cycle Camera View</span></li>
+      <li><kbd>Arrows</kbd> <span>Look / Orbit Camera</span></li>
+      <li><kbd>Space</kbd> <span>Reset Camera Look</span></li>
       <li><kbd>L</kbd> <span>Toggle Mouse Lock</span></li>
       <li><kbd>R</kbd> <span>Reset to Runway 36</span></li>
     </ul>

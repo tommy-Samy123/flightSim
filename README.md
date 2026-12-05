@@ -16,9 +16,11 @@ An MSFS-inspired, low-poly 3D web flight simulator built with Three.js and vanil
 | `A` / `D` | Rudder Left / Right |
 | `E` | Toggle Engine ON / OFF |
 | `F` | Cycle Flaps (`UP 0°` → `T/O 15°` → `LDG 35°`) |
-| `G` | Toggle Landing Gear |
+| `G` | Toggle Landing Gear (blocked while on ground) |
 | `B` | Hold Wheel Brakes |
 | `C` | Cycle Camera (`CHASE` / `COCKPIT` / `WIDE`) |
+| `Arrow Keys` | Look around in `COCKPIT` / Orbit in `WIDE` |
+| `Space` | Reset `COCKPIT` or `WIDE` Camera View |
 | `L` | Toggle Pointer Lock Mouse Mode |
 | `R` | Reset to Runway 36 |
 | `H` | Toggle Controls Help Panel |

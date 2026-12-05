@@ -11,6 +11,23 @@ export function createAircraft() {
     roughness: 0.45,
     metalness: 0.1,
   });
+  const interiorTrim = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    flatShading: true,
+    roughness: 0.78,
+    metalness: 0.1,
+  });
+  const dashMat = new THREE.MeshStandardMaterial({
+    color: 0x0f172a,
+    flatShading: true,
+    roughness: 0.82,
+    metalness: 0.15,
+  });
+  const seatMat = new THREE.MeshStandardMaterial({
+    color: 0x475569,
+    flatShading: true,
+    roughness: 0.85,
+  });
   const stripeBlue = new THREE.MeshStandardMaterial({
     color: 0x0284c7,
     flatShading: true,
@@ -33,73 +50,208 @@ export function createAircraft() {
     flatShading: true,
     roughness: 0.9,
   });
+  // Neutral, clearer, less-blue aviation glass that works well from inside and outside
   const glassMat = new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
-    roughness: 0.1,
-    metalness: 0.7,
+    color: 0xe6f0f7,
+    roughness: 0.08,
+    metalness: 0.12,
     transparent: true,
-    opacity: 0.65,
+    opacity: 0.18,
+    side: THREE.DoubleSide,
+    depthWrite: false,
   });
 
-  // --- Fuselage ---
-  // Main cabin
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.42, 1.32, 3.1), bodyWhite);
-  cabin.position.set(0, 0.08, 0.15);
-  cabin.castShadow = true;
-  cabin.receiveShadow = true;
-  root.add(cabin);
+  // --- Fuselage & Hollow Cabin Shell ---
+  // Cabin floor & belly tub
+  const cabinFloor = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.24, 3.1), bodyWhite);
+  cabinFloor.position.set(0, -0.46, 0.15);
+  cabinFloor.castShadow = true;
+  cabinFloor.receiveShadow = true;
+  root.add(cabinFloor);
 
-  // Side livery accent stripes
+  // Lower cabin side walls (leaves generous tall window openings above y = 0.14)
   for (const side of [-1, 1]) {
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.18, 4.9), stripeBlue);
-    stripe.position.set(side * 0.72, -0.05, 0.7);
+    const lowerWall = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.48, 3.1), bodyWhite);
+    lowerWall.position.set(side * 0.66, -0.1, 0.15);
+    lowerWall.castShadow = true;
+    lowerWall.receiveShadow = true;
+    root.add(lowerWall);
+
+    // Interior door trim
+    const doorTrim = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.44, 2.7), interiorTrim);
+    doorTrim.position.set(side * 0.6, -0.1, 0.15);
+    root.add(doorTrim);
+
+    // Livery accent stripe
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.16, 4.9), stripeBlue);
+    stripe.position.set(side * 0.72, -0.12, 0.7);
     root.add(stripe);
+
+    // Slender A-pillars (front windshield frame, taller brow)
+    const aPillar = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.96, 0.075), bodyWhite);
+    aPillar.position.set(side * 0.63, 0.56, -1.04);
+    aPillar.rotation.x = 0.72;
+    aPillar.rotation.z = side * 0.05;
+    aPillar.castShadow = true;
+    root.add(aPillar);
+
+    // Slender B-pillars (behind front seats)
+    const bPillar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.76, 0.09), bodyWhite);
+    bPillar.position.set(side * 0.65, 0.5, 0.35);
+    bPillar.castShadow = true;
+    root.add(bPillar);
+
+    // Rear cabin side panels
+    const rearSide = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.76, 0.92), bodyWhite);
+    rearSide.position.set(side * 0.66, 0.5, 1.24);
+    rearSide.castShadow = true;
+    root.add(rearSide);
   }
 
-  // Windshield & cabin side windows
-  const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.72, 0.95), glassMat);
-  windshield.position.set(0, 0.48, -1.25);
-  windshield.rotation.x = 0.58;
+  // Rear cabin bulkhead & roof cap
+  const bulkhead = new THREE.Mesh(new THREE.BoxGeometry(1.36, 1.28, 0.14), interiorTrim);
+  bulkhead.position.set(0, 0.18, 1.62);
+  bulkhead.castShadow = true;
+  root.add(bulkhead);
+
+  const cabinRoof = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.1, 2.42), bodyWhite);
+  cabinRoof.position.set(0, 0.88, 0.46);
+  cabinRoof.castShadow = true;
+  root.add(cabinRoof);
+
+  // Taller, clearer front windshield pane & side window panes
+  const windshield = new THREE.Mesh(new THREE.PlaneGeometry(1.22, 0.96), glassMat);
+  windshield.position.set(0, 0.56, -1.04);
+  windshield.rotation.x = 0.72;
   root.add(windshield);
 
-  const sideWindow = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.48, 2.0), glassMat);
-  sideWindow.position.set(0, 0.34, 0.15);
-  root.add(sideWindow);
+  for (const side of [-1, 1]) {
+    const frontSideGlass = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 0.72), glassMat);
+    frontSideGlass.position.set(side * 0.67, 0.49, -0.24);
+    frontSideGlass.rotation.y = side * (Math.PI / 2);
+    root.add(frontSideGlass);
+
+    const midSideGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.7), glassMat);
+    midSideGlass.position.set(side * 0.67, 0.49, 0.58);
+    midSideGlass.rotation.y = side * (Math.PI / 2);
+    root.add(midSideGlass);
+  }
+
+  // --- Cockpit Interior (Dashboard, Avionics, Yoke, Seats, Throttle) ---
+  const dashBase = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.46, 0.42), dashMat);
+  dashBase.position.set(0, 0.03, -1.16);
+  root.add(dashBase);
+
+  const glareShield = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.055, 0.48), interiorTrim);
+  glareShield.position.set(0, 0.27, -1.15);
+  root.add(glareShield);
+
+  // Glowing glass-cockpit PFD & MFD screens
+  const screenPfdMat = new THREE.MeshBasicMaterial({ color: 0x0c4a6e });
+  const screenHorizonMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  const screenGroundMat = new THREE.MeshBasicMaterial({ color: 0x78350f });
+
+  const pfdFrame = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.03), interiorTrim);
+  pfdFrame.position.set(-0.26, 0.1, -0.95);
+  root.add(pfdFrame);
+
+  const pfdSky = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.11), screenHorizonMat);
+  pfdSky.position.set(-0.26, 0.155, -0.933);
+  root.add(pfdSky);
+
+  const pfdGround = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.11), screenGroundMat);
+  pfdGround.position.set(-0.26, 0.045, -0.933);
+  root.add(pfdGround);
+
+  const mfdFrame = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.03), interiorTrim);
+  mfdFrame.position.set(0.26, 0.1, -0.95);
+  root.add(mfdFrame);
+
+  const mfdScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.22), screenPfdMat);
+  mfdScreen.position.set(0.26, 0.1, -0.933);
+  root.add(mfdScreen);
+
+  // Standby compass perched atop glare shield
+  const compass = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.08), dashMat);
+  compass.position.set(0, 0.33, -1.04);
+  root.add(compass);
+
+  // Center console & moving throttle lever
+  const consolePedestal = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.26, 0.56), interiorTrim);
+  consolePedestal.position.set(0, -0.22, -0.92);
+  root.add(consolePedestal);
+
+  const throttleShaft = new THREE.Group();
+  throttleShaft.position.set(0.03, -0.1, -0.95);
+  const leverArm = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.16, 0.025), darkMetal);
+  leverArm.position.y = 0.08;
+  const leverKnob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), dashMat);
+  leverKnob.position.y = 0.16;
+  throttleShaft.add(leverArm, leverKnob);
+  root.add(throttleShaft);
+
+  // Animated Control Yoke (pushes/pulls with pitch, rotates with roll)
+  const yokeGroup = new THREE.Group();
+  yokeGroup.position.set(0, 0.06, -0.82);
+
+  const yokeCol = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.34, 8), darkMetal);
+  yokeCol.rotation.x = Math.PI / 2;
+  yokeCol.position.z = -0.14;
+  yokeGroup.add(yokeCol);
+
+  const yokeWheel = new THREE.Group();
+  const yokeBar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.036, 0.03), dashMat);
+  yokeWheel.add(yokeBar);
+  for (const side of [-1, 1]) {
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.13, 0.036), dashMat);
+    grip.position.set(side * 0.13, 0.045, 0);
+    yokeWheel.add(grip);
+  }
+  yokeGroup.add(yokeWheel);
+  root.add(yokeGroup);
+
+  // Low-poly Pilot Seats
+  for (const side of [-0.32, 0.32]) {
+    const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.1, 0.46), seatMat);
+    cushion.position.set(side, -0.3, -0.22);
+    const backrest = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.56, 0.1), seatMat);
+    backrest.position.set(side, 0.02, 0.02);
+    backrest.rotation.x = -0.14;
+    root.add(cushion, backrest);
+  }
 
   // Engine Cowling (Nose toward -Z)
-  const cowling = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.92, 1.45), bodyWhite);
-  cowling.position.set(0, -0.04, -2.05);
+  const cowling = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.84, 1.45), bodyWhite);
+  cowling.position.set(0, -0.12, -2.05);
   cowling.castShadow = true;
   root.add(cowling);
 
-  const cowlCap = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.78, 0.35), stripeBlue);
-  cowlCap.position.set(0, -0.04, -2.8);
+  const cowlCap = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.7, 0.35), stripeBlue);
+  cowlCap.position.set(0, -0.12, -2.8);
   root.add(cowlCap);
 
   // Tapered Tail Boom
-  const tailBoom = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.72, 3.6, 6), bodyWhite);
+  const tailBoom = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.7, 3.6, 6), bodyWhite);
   tailBoom.rotation.x = Math.PI / 2;
-  tailBoom.position.set(0, 0.14, 3.45);
+  tailBoom.position.set(0, 0.1, 3.45);
   tailBoom.castShadow = true;
   root.add(tailBoom);
 
   // --- Propeller ---
   const propellerGroup = new THREE.Group();
-  propellerGroup.position.set(0, -0.04, -3.02);
+  propellerGroup.position.set(0, -0.1, -3.02);
 
   const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.48, 8), darkMetal);
   spinner.rotation.x = -Math.PI / 2;
   spinner.position.z = -0.18;
   propellerGroup.add(spinner);
 
-  const bladeGeo = new THREE.BoxGeometry(0.16, 1.95, 0.04);
-  const blade = new THREE.Mesh(bladeGeo, darkMetal);
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.95, 0.04), darkMetal);
   blade.castShadow = true;
   propellerGroup.add(blade);
 
-  const bladeTipMat = stripeAmber;
   for (const dir of [-1, 1]) {
-    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.18, 0.045), bladeTipMat);
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.18, 0.045), stripeAmber);
     tip.position.y = dir * 0.9;
     propellerGroup.add(tip);
   }
@@ -120,22 +272,21 @@ export function createAircraft() {
 
   // --- High Main Wing ---
   const wingCenter = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.16, 1.45), bodyWhite);
-  wingCenter.position.set(0, 0.78, -0.15);
+  wingCenter.position.set(0, 0.88, -0.15);
   wingCenter.castShadow = true;
   wingCenter.receiveShadow = true;
   root.add(wingCenter);
 
   // Wingtip fairings + Nav Lights
-  const navPorts = [];
   for (const side of [-1, 1]) {
     const tip = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.18, 1.32), stripeBlue);
-    tip.position.set(side * 5.45, 0.8, -0.1);
+    tip.position.set(side * 5.45, 0.9, -0.1);
     tip.castShadow = true;
     root.add(tip);
 
     // Wing Struts
-    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 2.2), darkMetal);
-    strut.position.set(side * 2.0, 0.25, -0.15);
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 2.25), darkMetal);
+    strut.position.set(side * 2.0, 0.34, -0.15);
     strut.rotation.y = Math.PI / 2;
     strut.rotation.x = side * 0.55;
     root.add(strut);
@@ -147,14 +298,13 @@ export function createAircraft() {
       emissiveIntensity: 1.5,
     });
     const navLight = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), navMat);
-    navLight.position.set(side * 5.68, 0.82, -0.25);
+    navLight.position.set(side * 5.68, 0.92, -0.25);
     root.add(navLight);
-    navPorts.push(navLight);
   }
 
   // Articulated Flaps (inboard trailing edge)
   const leftFlapPivot = new THREE.Group();
-  leftFlapPivot.position.set(-2.05, 0.74, 0.56);
+  leftFlapPivot.position.set(-2.05, 0.84, 0.56);
   const leftFlapMesh = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.09, 0.42), stripeBlue);
   leftFlapMesh.position.z = 0.21;
   leftFlapMesh.castShadow = true;
@@ -162,7 +312,7 @@ export function createAircraft() {
   root.add(leftFlapPivot);
 
   const rightFlapPivot = new THREE.Group();
-  rightFlapPivot.position.set(2.05, 0.74, 0.56);
+  rightFlapPivot.position.set(2.05, 0.84, 0.56);
   const rightFlapMesh = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.09, 0.42), stripeBlue);
   rightFlapMesh.position.z = 0.21;
   rightFlapMesh.castShadow = true;
@@ -171,14 +321,14 @@ export function createAircraft() {
 
   // Articulated Ailerons (outboard trailing edge)
   const leftAileronPivot = new THREE.Group();
-  leftAileronPivot.position.set(-4.25, 0.75, 0.56);
+  leftAileronPivot.position.set(-4.25, 0.85, 0.56);
   const leftAileronMesh = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.08, 0.36), bodyWhite);
   leftAileronMesh.position.z = 0.18;
   leftAileronPivot.add(leftAileronMesh);
   root.add(leftAileronPivot);
 
   const rightAileronPivot = new THREE.Group();
-  rightAileronPivot.position.set(4.25, 0.75, 0.56);
+  rightAileronPivot.position.set(4.25, 0.85, 0.56);
   const rightAileronMesh = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.08, 0.36), bodyWhite);
   rightAileronMesh.position.z = 0.18;
   rightAileronPivot.add(rightAileronMesh);
@@ -186,24 +336,24 @@ export function createAircraft() {
 
   // --- Empennage (Tail Surfaces) ---
   const hStab = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.11, 0.85), bodyWhite);
-  hStab.position.set(0, 0.32, 4.95);
+  hStab.position.set(0, 0.28, 4.95);
   hStab.castShadow = true;
   root.add(hStab);
 
   const elevatorPivot = new THREE.Group();
-  elevatorPivot.position.set(0, 0.32, 5.36);
+  elevatorPivot.position.set(0, 0.28, 5.36);
   const elevatorMesh = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.08, 0.36), stripeBlue);
   elevatorMesh.position.z = 0.18;
   elevatorPivot.add(elevatorMesh);
   root.add(elevatorPivot);
 
   const vStab = new THREE.Mesh(new THREE.BoxGeometry(0.13, 1.48, 1.05), bodyWhite);
-  vStab.position.set(0, 1.02, 4.88);
+  vStab.position.set(0, 0.98, 4.88);
   vStab.castShadow = true;
   root.add(vStab);
 
   const rudderPivot = new THREE.Group();
-  rudderPivot.position.set(0, 1.02, 5.4);
+  rudderPivot.position.set(0, 0.98, 5.4);
   const rudderMesh = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.42, 0.44), stripeBlue);
   rudderMesh.position.z = 0.22;
   rudderPivot.add(rudderMesh);
@@ -216,7 +366,7 @@ export function createAircraft() {
     emissiveIntensity: 0.2,
   });
   const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), beaconMat);
-  beacon.position.set(0, 1.8, 5.25);
+  beacon.position.set(0, 1.76, 5.25);
   root.add(beacon);
 
   // --- Retractable Landing Gear ---
@@ -281,6 +431,11 @@ export function createAircraft() {
       rightAileronPivot.rotation.x = -state.rollInput * 0.42;
       elevatorPivot.rotation.x = -state.pitchInput * 0.45;
       rudderPivot.rotation.y = -state.rudderInput * 0.48;
+
+      // Cockpit animated yoke & throttle lever
+      yokeWheel.rotation.z = -state.rollInput * 0.75;
+      yokeGroup.position.z = -0.82 + state.pitchInput * 0.08;
+      throttleShaft.rotation.x = -state.throttle * 0.7 + 0.35;
 
       // Retractable landing gear animation (gearDeploy: 1 = down, 0 = tucked up)
       const retract = 1 - state.gearDeploy;

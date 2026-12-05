@@ -4,6 +4,7 @@ export function createControls({
   onCycleFlaps,
   onToggleGear,
   onCycleCamera,
+  onResetWideCamera,
   onReset,
   onToggleHelp,
   onPointerLockChange,
@@ -53,6 +54,15 @@ export function createControls({
 
   function handleKeyDown(e) {
     const code = e.code;
+    if (
+      code === 'ArrowUp' ||
+      code === 'ArrowDown' ||
+      code === 'ArrowLeft' ||
+      code === 'ArrowRight' ||
+      code === 'Space'
+    ) {
+      e.preventDefault();
+    }
     keys.add(code);
 
     if (e.repeat) return;
@@ -69,6 +79,9 @@ export function createControls({
         break;
       case 'KeyC':
         onCycleCamera?.();
+        break;
+      case 'Space':
+        onResetWideCamera?.();
         break;
       case 'KeyL':
         togglePointerLock();
@@ -144,6 +157,8 @@ export function createControls({
         pitch,
         roll,
         brakes: keys.has('KeyB'),
+        camPanX: (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0),
+        camPanY: (keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0),
       };
     },
     togglePointerLock,

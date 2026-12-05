@@ -50,14 +50,42 @@ function init() {
   const physics = createFlightPhysics();
 
   let cameraModeIndex = 0;
+  const DEFAULT_WIDE_YAW = 0.34;
+  const DEFAULT_WIDE_PITCH = 0.22;
+  const WIDE_DIST = 20.0;
+  let wideYaw = DEFAULT_WIDE_YAW;
+  let widePitch = DEFAULT_WIDE_PITCH;
+  let cockpitYaw = 0;
+  let cockpitPitch = 0;
+
   const camPos = new THREE.Vector3();
   const camLook = new THREE.Vector3();
   const desiredCamPos = new THREE.Vector3();
   const desiredCamLook = new THREE.Vector3();
   const sunOffset = new THREE.Vector3(220, 320, 140);
 
+  function resetWideCamera() {
+    wideYaw = DEFAULT_WIDE_YAW;
+    widePitch = DEFAULT_WIDE_PITCH;
+  }
+
+  function resetCockpitCamera() {
+    cockpitYaw = 0;
+    cockpitPitch = 0;
+  }
+
+  function resetActiveCameraView() {
+    const mode = CAMERA_MODES[cameraModeIndex];
+    if (mode === 'WIDE') {
+      resetWideCamera();
+    } else if (mode === 'COCKPIT') {
+      resetCockpitCamera();
+    }
+  }
+
   const hud = createHud({
     onCameraClick: cycleCamera,
+    onResetCamClick: resetActiveCameraView,
     onMouseModeClick: () => controls.togglePointerLock(),
     onInvertYClick: () => {
       const inverted = controls.toggleInvertPitch();
@@ -65,6 +93,8 @@ function init() {
     },
     onResetClick: () => {
       controls.resetStick();
+      resetWideCamera();
+      resetCockpitCamera();
       physics.reset();
       snapCamera();
     },
@@ -76,13 +106,18 @@ function init() {
     onCycleFlaps: () => physics.cycleFlaps(),
     onToggleGear: () => physics.toggleGear(),
     onCycleCamera: cycleCamera,
+    onResetWideCamera: resetActiveCameraView,
     onReset: () => {
+      resetWideCamera();
+      resetCockpitCamera();
       physics.reset();
       snapCamera();
     },
     onToggleHelp: () => hud.toggleHelp(),
     onPointerLockChange: (locked) => hud.setMouseModeLabel(locked),
   });
+
+  hud.setCameraLabel(CAMERA_MODES[cameraModeIndex]);
 
   function cycleCamera() {
     cameraModeIndex = (cameraModeIndex + 1) % CAMERA_MODES.length;
@@ -94,11 +129,22 @@ function init() {
     const mode = CAMERA_MODES[cameraModeIndex];
 
     if (mode === 'COCKPIT') {
-      desiredCamPos.set(0, 0.62, -0.55).applyQuaternion(quaternion).add(position);
-      desiredCamLook.set(0, 0.42, -35).applyQuaternion(quaternion).add(position);
+      const eyeY = 0.54;
+      const eyeZ = -0.34;
+      const cosP = Math.cos(cockpitPitch);
+      const lookX = Math.sin(cockpitYaw) * cosP * 30;
+      const lookY = eyeY - 0.08 + Math.sin(cockpitPitch) * 30;
+      const lookZ = eyeZ - Math.cos(cockpitYaw) * cosP * 30;
+
+      desiredCamPos.set(0, eyeY, eyeZ).applyQuaternion(quaternion).add(position);
+      desiredCamLook.set(lookX, lookY, lookZ).applyQuaternion(quaternion).add(position);
     } else if (mode === 'WIDE') {
-      desiredCamPos.set(6.5, 4.4, 18.5).applyQuaternion(quaternion).add(position);
-      desiredCamLook.set(0, 0.5, -14).applyQuaternion(quaternion).add(position);
+      const horizDist = WIDE_DIST * Math.cos(widePitch);
+      const ox = Math.sin(wideYaw) * horizDist;
+      const oy = Math.sin(widePitch) * WIDE_DIST;
+      const oz = Math.cos(wideYaw) * horizDist;
+      desiredCamPos.set(ox, oy, oz).applyQuaternion(quaternion).add(position);
+      desiredCamLook.set(0, 0.5, -6).applyQuaternion(quaternion).add(position);
     } else {
       // CHASE
       desiredCamPos.set(0, 3.3, 12.2).applyQuaternion(quaternion).add(position);
@@ -132,6 +178,15 @@ function init() {
     const input = controls.update(dt);
     physics.step(dt, input);
 
+    const mode = CAMERA_MODES[cameraModeIndex];
+    if (mode === 'WIDE') {
+      wideYaw += input.camPanX * 1.55 * dt;
+      widePitch = Math.max(-0.22, Math.min(1.25, widePitch + input.camPanY * 1.15 * dt));
+    } else if (mode === 'COCKPIT') {
+      cockpitYaw = Math.max(-2.25, Math.min(2.25, cockpitYaw + input.camPanX * 1.85 * dt));
+      cockpitPitch = Math.max(-0.48, Math.min(0.65, cockpitPitch + input.camPanY * 1.25 * dt));
+    }
+
     const { state } = physics;
     aircraft.mesh.position.copy(state.position);
     aircraft.mesh.quaternion.copy(state.quaternion);
@@ -145,7 +200,6 @@ function init() {
 
     // Smooth camera tracking (tight in cockpit, damped external in chase/wide)
     computeCameraTargets();
-    const mode = CAMERA_MODES[cameraModeIndex];
     if (mode === 'COCKPIT') {
       camPos.copy(desiredCamPos);
       camLook.copy(desiredCamLook);
