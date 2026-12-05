@@ -54,11 +54,12 @@ function init() {
   let cameraModeIndex = 0;
   const DEFAULT_WIDE_YAW = 0.34;
   const DEFAULT_WIDE_PITCH = 0.22;
+  const DEFAULT_COCKPIT_PITCH = -0.12;
   const WIDE_DIST = 20.0;
   let wideYaw = DEFAULT_WIDE_YAW;
   let widePitch = DEFAULT_WIDE_PITCH;
   let cockpitYaw = 0;
-  let cockpitPitch = 0;
+  let cockpitPitch = DEFAULT_COCKPIT_PITCH;
   let cameraShake = 0;
 
   const camPos = new THREE.Vector3();
@@ -76,7 +77,7 @@ function init() {
 
   function resetCockpitCamera() {
     cockpitYaw = 0;
-    cockpitPitch = 0;
+    cockpitPitch = DEFAULT_COCKPIT_PITCH;
   }
 
   function resetActiveCameraView() {
@@ -143,11 +144,11 @@ function init() {
     }
 
     if (mode === 'COCKPIT') {
-      const eyeY = 0.54;
-      const eyeZ = -0.34;
+      const eyeY = 0.5;
+      const eyeZ = -0.26;
       const cosP = Math.cos(cockpitPitch);
       const lookX = Math.sin(cockpitYaw) * cosP * 30;
-      const lookY = eyeY - 0.08 + Math.sin(cockpitPitch) * 30;
+      const lookY = eyeY + Math.sin(cockpitPitch) * 30;
       const lookZ = eyeZ - Math.cos(cockpitYaw) * cosP * 30;
 
       desiredCamPos.set(0, eyeY, eyeZ).applyQuaternion(quaternion).add(position);

@@ -111,6 +111,7 @@ export function createHud({
     btnHelp: document.getElementById('btn-help'),
     btnCloseHelp: document.getElementById('btn-close-help'),
     controlsPanel: document.getElementById('controls-panel'),
+    hudBottom: document.querySelector('.hud-bottom'),
   };
 
   buildPitchLadder(els.pitchLadder);
@@ -134,6 +135,8 @@ export function createHud({
     setCameraLabel(label) {
       els.btnCamera.textContent = `CAM: ${label}`;
       els.btnResetCam.classList.toggle('hidden', label !== 'WIDE' && label !== 'COCKPIT');
+      // In first-person cockpit, flight HUD is mapped onto the 3D left PFD panel instead of 2D UI
+      els.hudBottom?.classList.toggle('hidden', label === 'COCKPIT');
     },
     setMouseModeLabel(locked) {
       els.btnMouseMode.textContent = locked ? 'MOUSE: LOCKED' : 'MOUSE: FREE';

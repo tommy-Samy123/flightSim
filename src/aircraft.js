@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createCockpitPfdDisplay } from './pfdCanvas.js';
 
 export const AIRCRAFT_GEAR_HEIGHT = 1.28; // Distance from fuselage origin to wheel bottom when gear is down
 
@@ -203,41 +204,37 @@ export function createAircraft() {
 
   // --- Cockpit Interior (Dashboard, Avionics, Yoke, Seats, Throttle) ---
   const dashBase = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.46, 0.42), dashMat);
-  dashBase.position.set(0, 0.03, -1.16);
+  dashBase.position.set(0, 0.05, -1.16);
   root.add(dashBase);
 
   const glareShield = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.055, 0.48), interiorTrim);
-  glareShield.position.set(0, 0.27, -1.15);
+  glareShield.position.set(0, 0.29, -1.15);
   root.add(glareShield);
 
-  // Glowing glass-cockpit PFD & MFD screens
-  const screenPfdMat = new THREE.MeshBasicMaterial({ color: 0x0c4a6e });
-  const screenHorizonMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-  const screenGroundMat = new THREE.MeshBasicMaterial({ color: 0x78350f });
+  // Live glass-cockpit PFD (left panel) & MFD (right panel)
+  const pfdDisplay = createCockpitPfdDisplay();
+  const screenPfdMat = new THREE.MeshBasicMaterial({ map: pfdDisplay.texture });
+  const screenMfdMat = new THREE.MeshBasicMaterial({ color: 0x0c4a6e });
 
   const pfdFrame = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.03), interiorTrim);
-  pfdFrame.position.set(-0.26, 0.1, -0.95);
+  pfdFrame.position.set(-0.26, 0.13, -0.95);
   root.add(pfdFrame);
 
-  const pfdSky = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.11), screenHorizonMat);
-  pfdSky.position.set(-0.26, 0.155, -0.933);
-  root.add(pfdSky);
-
-  const pfdGround = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.11), screenGroundMat);
-  pfdGround.position.set(-0.26, 0.045, -0.933);
-  root.add(pfdGround);
+  const pfdScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.37, 0.225), screenPfdMat);
+  pfdScreen.position.set(-0.26, 0.13, -0.933);
+  root.add(pfdScreen);
 
   const mfdFrame = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.03), interiorTrim);
-  mfdFrame.position.set(0.26, 0.1, -0.95);
+  mfdFrame.position.set(0.26, 0.13, -0.95);
   root.add(mfdFrame);
 
-  const mfdScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.22), screenPfdMat);
-  mfdScreen.position.set(0.26, 0.1, -0.933);
+  const mfdScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.22), screenMfdMat);
+  mfdScreen.position.set(0.26, 0.13, -0.933);
   root.add(mfdScreen);
 
   // Standby compass perched atop glare shield
   const compass = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.08), dashMat);
-  compass.position.set(0, 0.33, -1.04);
+  compass.position.set(0, 0.35, -1.04);
   root.add(compass);
 
   // Center console & moving throttle lever
@@ -495,6 +492,9 @@ export function createAircraft() {
       // Beacon strobe pulse
       const strobe = Math.sin(elapsed * 7.5) > 0.85 ? 2.4 : 0.15;
       beaconMat.emissiveIntensity = strobe;
+
+      // Update live cockpit left display panel (PFD)
+      pfdDisplay.render(state);
     },
   };
 }
