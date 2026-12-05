@@ -1,0 +1,165 @@
+export function createControls({
+  canvas,
+  onToggleEngine,
+  onCycleFlaps,
+  onToggleGear,
+  onCycleCamera,
+  onReset,
+  onToggleHelp,
+  onPointerLockChange,
+}) {
+  const keys = new Set();
+
+  let pointerLocked = false;
+  let invertPitch = false;
+
+  // Raw target stick coordinates in [-1, 1]
+  let targetRoll = 0;
+  let targetPitch = 0;
+
+  // Smoothed outputs
+  let roll = 0;
+  let pitch = 0;
+  let rudder = 0;
+
+  function applyDeadzone(value, deadzone = 0.045) {
+    const abs = Math.abs(value);
+    if (abs <= deadzone) return 0;
+    const scaled = (abs - deadzone) / (1 - deadzone);
+    return Math.sign(value) * scaled;
+  }
+
+  function handleMouseMove(e) {
+    const pitchSign = invertPitch ? -1 : 1;
+
+    if (pointerLocked) {
+      const sensitivity = 0.0022;
+      targetRoll = Math.max(-1, Math.min(1, targetRoll + e.movementX * sensitivity));
+      targetPitch = Math.max(-1, Math.min(1, targetPitch + e.movementY * sensitivity * pitchSign));
+      return;
+    }
+
+    const halfW = window.innerWidth * 0.5;
+    const halfH = window.innerHeight * 0.5;
+    const nx = (e.clientX - halfW) / (halfW * 0.65);
+    const ny = (e.clientY - halfH) / (halfH * 0.65);
+
+    const clampedX = Math.max(-1, Math.min(1, nx));
+    const clampedY = Math.max(-1, Math.min(1, ny));
+
+    targetRoll = applyDeadzone(clampedX);
+    targetPitch = applyDeadzone(clampedY) * pitchSign;
+  }
+
+  function handleKeyDown(e) {
+    const code = e.code;
+    keys.add(code);
+
+    if (e.repeat) return;
+
+    switch (code) {
+      case 'KeyE':
+        onToggleEngine?.();
+        break;
+      case 'KeyF':
+        onCycleFlaps?.();
+        break;
+      case 'KeyG':
+        onToggleGear?.();
+        break;
+      case 'KeyC':
+        onCycleCamera?.();
+        break;
+      case 'KeyL':
+        togglePointerLock();
+        break;
+      case 'KeyR':
+        resetStick();
+        onReset?.();
+        break;
+      case 'KeyH':
+        onToggleHelp?.();
+        break;
+      default:
+        break;
+    }
+  }
+
+  function handleKeyUp(e) {
+    keys.delete(e.code);
+  }
+
+  function handleBlur() {
+    keys.clear();
+  }
+
+  function handlePointerLockEvent() {
+    pointerLocked = document.pointerLockElement === canvas;
+    if (!pointerLocked) {
+      targetRoll = 0;
+      targetPitch = 0;
+    }
+    onPointerLockChange?.(pointerLocked);
+  }
+
+  function togglePointerLock() {
+    if (document.pointerLockElement === canvas) {
+      document.exitPointerLock();
+    } else {
+      canvas.requestPointerLock?.();
+    }
+  }
+
+  function resetStick() {
+    targetRoll = 0;
+    targetPitch = 0;
+    roll = 0;
+    pitch = 0;
+    rudder = 0;
+  }
+
+  window.addEventListener('mousemove', handleMouseMove);
+  window.addEventListener('keydown', handleKeyDown);
+  window.addEventListener('keyup', handleKeyUp);
+  window.addEventListener('blur', handleBlur);
+  document.addEventListener('pointerlockchange', handlePointerLockEvent);
+
+  return {
+    update(dt) {
+      // Smooth yoke response
+      const stickLerp = 1 - Math.exp(-12 * dt);
+      roll += (targetRoll - roll) * stickLerp;
+      pitch += (targetPitch - pitch) * stickLerp;
+
+      // Rudder: A = left (+1), D = right (-1)
+      const left = keys.has('KeyA') ? 1 : 0;
+      const right = keys.has('KeyD') ? 1 : 0;
+      const targetRudder = left - right;
+      const rudderLerp = 1 - Math.exp(-10 * dt);
+      rudder += (targetRudder - rudder) * rudderLerp;
+
+      return {
+        throttleDelta: (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0),
+        rudder,
+        pitch,
+        roll,
+        brakes: keys.has('KeyB'),
+      };
+    },
+    togglePointerLock,
+    toggleInvertPitch() {
+      invertPitch = !invertPitch;
+      return invertPitch;
+    },
+    isInvertPitch: () => invertPitch,
+    isPointerLocked: () => pointerLocked,
+    resetStick,
+    dispose() {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleBlur);
+      document.removeEventListener('pointerlockchange', handlePointerLockEvent);
+    },
+  };
+}

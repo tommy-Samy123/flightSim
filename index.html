@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SkyBound — Web Flight Simulator</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="viewport-container">
+    <canvas id="sim-canvas" aria-label="3D Flight Simulator Viewport"></canvas>
+  </div>
+
+  <!-- Top Bar: Airport / Flight Status & Quick Actions -->
+  <header class="hud-top">
+    <div class="brand-badge">
+      <span class="dot-live" id="engine-led"></span>
+      <span class="brand-title">SKYBOUND SIM</span>
+      <span class="airport-tag">KSKY · RWY 36</span>
+    </div>
+
+    <div class="annunciators" id="annunciators">
+      <span class="ann-pill" id="ann-flight-mode">ON GROUND</span>
+      <span class="ann-pill ann-warn hidden" id="ann-stall">STALL</span>
+      <span class="ann-pill ann-warn hidden" id="ann-gear">GEAR UP</span>
+      <span class="ann-pill hidden" id="ann-brakes">BRAKES</span>
+    </div>
+
+    <div class="toolbar-actions">
+      <button type="button" class="hud-btn" id="btn-camera" title="Cycle Camera (C)">CAM: CHASE</button>
+      <button type="button" class="hud-btn" id="btn-mouse-mode" title="Toggle Mouse Lock (L)">MOUSE: FREE</button>
+      <button type="button" class="hud-btn" id="btn-invert-y" title="Invert Pitch Axis">PITCH: NORM</button>
+      <button type="button" class="hud-btn" id="btn-reset" title="Reset to Runway (R)">RESET</button>
+      <button type="button" class="hud-btn" id="btn-help" title="Toggle Controls (H)">?</button>
+    </div>
+  </header>
+
+  <!-- Center Virtual Yoke & Artificial Horizon Reticle -->
+  <div class="yoke-overlay" aria-hidden="true">
+    <div class="yoke-ring">
+      <div class="horizon-clip">
+        <div class="horizon-ball" id="horizon-ball">
+          <div class="horizon-sky"></div>
+          <div class="horizon-ground"></div>
+          <div class="horizon-line"></div>
+          <div class="pitch-ladder">
+            <span class="pitch-tick">+20</span>
+            <span class="pitch-tick">+10</span>
+            <span class="pitch-tick">-10</span>
+            <span class="pitch-tick">-20</span>
+          </div>
+        </div>
+      </div>
+      <div class="aircraft-symbol"></div>
+      <div class="yoke-dot" id="yoke-dot"></div>
+    </div>
+  </div>
+
+  <!-- Bottom MSFS-style Glass Cockpit Strip -->
+  <footer class="hud-bottom">
+    <section class="pfd-card" aria-label="Primary Flight Instruments">
+      <div class="gauge">
+        <span class="gauge-label">IAS</span>
+        <span class="gauge-value" id="val-ias">0</span>
+        <span class="gauge-unit">KTS</span>
+      </div>
+      <div class="gauge">
+        <span class="gauge-label">ALT</span>
+        <span class="gauge-value" id="val-alt">0</span>
+        <span class="gauge-unit">FT</span>
+      </div>
+      <div class="gauge">
+        <span class="gauge-label">V/S</span>
+        <span class="gauge-value" id="val-vs">0</span>
+        <span class="gauge-unit">FPM</span>
+      </div>
+      <div class="gauge">
+        <span class="gauge-label">HDG</span>
+        <span class="gauge-value" id="val-hdg">360°</span>
+        <span class="gauge-unit" id="val-rwy-dist">RWY 0.0 NM</span>
+      </div>
+    </section>
+
+    <section class="systems-card" aria-label="Aircraft Systems">
+      <div class="throttle-col">
+        <div class="sys-row">
+          <span class="sys-label">THR</span>
+          <span class="sys-value" id="val-throttle">0%</span>
+        </div>
+        <div class="throttle-track">
+          <div class="throttle-fill" id="throttle-fill"></div>
+        </div>
+      </div>
+
+      <div class="sys-pills">
+        <div class="sys-chip">
+          <span class="sys-label">ENG [E]</span>
+          <span class="sys-state off" id="val-engine">OFF</span>
+        </div>
+        <div class="sys-chip">
+          <span class="sys-label">FLAPS [F]</span>
+          <span class="sys-state" id="val-flaps">UP 0°</span>
+        </div>
+        <div class="sys-chip">
+          <span class="sys-label">GEAR [G]</span>
+          <span class="sys-state active" id="val-gear">DOWN</span>
+        </div>
+        <div class="sys-chip">
+          <span class="sys-label">RPM</span>
+          <span class="sys-state" id="val-rpm">0</span>
+        </div>
+      </div>
+    </section>
+  </footer>
+
+  <!-- Collapsible Controls Reference -->
+  <aside class="controls-panel" id="controls-panel">
+    <div class="controls-header">
+      <span>FLIGHT CONTROLS</span>
+      <button type="button" class="close-btn" id="btn-close-help" aria-label="Close Controls">×</button>
+    </div>
+    <ul class="controls-list">
+      <li><kbd>Mouse</kbd> <span>Pitch &amp; Roll (Yoke)</span></li>
+      <li><kbd>W</kbd> / <kbd>S</kbd> <span>Throttle Up / Down</span></li>
+      <li><kbd>A</kbd> / <kbd>D</kbd> <span>Rudder Left / Right</span></li>
+      <li><kbd>E</kbd> <span>Toggle Engine</span></li>
+      <li><kbd>F</kbd> <span>Cycle Flaps (0° / 15° / 35°)</span></li>
+      <li><kbd>G</kbd> <span>Toggle Landing Gear</span></li>
+      <li><kbd>B</kbd> <span>Hold Wheel Brakes</span></li>
+      <li><kbd>C</kbd> <span>Cycle Camera View</span></li>
+      <li><kbd>L</kbd> <span>Toggle Mouse Lock</span></li>
+      <li><kbd>R</kbd> <span>Reset to Runway 36</span></li>
+    </ul>
+    <p class="controls-tip">
+      Takeoff tip: Press <strong>E</strong> to start engine, set flaps <strong>F</strong> to 15°, hold <strong>W</strong> to 100% throttle, and gently pull back mouse past 50 KTS.
+    </p>
+  </aside>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
