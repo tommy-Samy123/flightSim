@@ -236,7 +236,7 @@ export function createHud({
       els.horizonBall.style.transform = `rotate(${state.rollDeg.toFixed(1)}deg) translateY(${pitchShift.toFixed(1)}px)`;
 
       if (els.bankPointer) {
-        els.bankPointer.setAttribute('transform', `rotate(${state.rollDeg.toFixed(1)} 70 70)`);
+        els.bankPointer.setAttribute('transform', `rotate(${(-state.rollDeg).toFixed(1)} 70 70)`);
       }
 
       const pRound = Math.round(state.pitchDeg);

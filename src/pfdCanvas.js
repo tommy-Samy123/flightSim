@@ -109,10 +109,10 @@ export function createCockpitPfdDisplay() {
       }
     }
 
-    // Rotating bank pointer
+    // Rotating bank pointer (tilts toward the banked wing)
     ctx.save();
     ctx.translate(CX, CY);
-    ctx.rotate((state.rollDeg * Math.PI) / 180);
+    ctx.rotate((-state.rollDeg * Math.PI) / 180);
     ctx.fillStyle = '#f59e0b';
     ctx.beginPath();
     ctx.moveTo(0, -arcR + 1);
