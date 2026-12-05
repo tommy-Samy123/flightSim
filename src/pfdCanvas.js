@@ -186,16 +186,20 @@ export function createCockpitPfdDisplay() {
     ctx.textAlign = 'center';
     ctx.fillText(`${String(state.headingDeg).padStart(3, '0')}°`, CX, 19);
 
-    ctx.fillStyle = state.onGround ? '#22c55e' : '#38bdf8';
+    ctx.fillStyle = state.sinking ? '#ef4444' : state.onGround ? '#22c55e' : '#38bdf8';
     ctx.font = '700 11px Consolas, monospace';
     ctx.textAlign = 'right';
     const modeTxt = state.crashed
       ? 'CRASHED'
-      : state.onGround
-        ? state.onPaved
-          ? 'ON RWY'
-          : 'TERRAIN'
-        : `${state.aglFeet} FT AGL`;
+      : state.sinking
+        ? 'SINKING'
+        : state.onWater
+          ? 'ON WATER'
+          : state.onGround
+            ? state.onPaved
+              ? 'ON RWY'
+              : 'TERRAIN'
+            : `${state.aglFeet} FT AGL`;
     ctx.fillText(modeTxt, W - 12, 19);
 
     // Left panel: IAS + THR + RPM
@@ -283,6 +287,9 @@ export function createCockpitPfdDisplay() {
     } else if (state.leftWingClipped || state.rightWingClipped) {
       ctx.fillStyle = '#f59e0b';
       ctx.fillText('WING DMG', W - 14, H - 17);
+    } else if (state.leftTailClipped || state.rightTailClipped || state.vTailClipped) {
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillText('TAIL DMG', W - 14, H - 17);
     } else if (state.brakes && state.onGround) {
       ctx.fillStyle = '#38bdf8';
       ctx.fillText('BRAKES', W - 14, H - 17);

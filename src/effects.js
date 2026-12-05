@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createDetachedWingMesh } from './aircraft.js';
+import { createDetachedTailMesh, createDetachedWingMesh } from './aircraft.js';
 import { getTerrainHeight } from './world.js';
 
 export function createEffectsManager(scene) {
@@ -45,20 +45,19 @@ export function createEffectsManager(scene) {
     });
   }
 
-  function spawnWingClip(side, worldPos, worldQuat, aircraftVel) {
-    const mesh = createDetachedWingMesh(side);
+  function spawnDetachedAssembly(mesh, worldPos, worldQuat, aircraftVel, sideHint) {
     mesh.position.copy(worldPos);
     mesh.quaternion.copy(worldQuat);
     fxGroup.add(mesh);
 
     const vel = aircraftVel.clone();
-    vel.x += side * (2.5 + Math.random() * 2.0);
-    vel.y = Math.max(2.2, vel.y * 0.4 + 3.8);
+    vel.x += sideHint * (2.2 + Math.random() * 1.8);
+    vel.y = Math.max(2.0, vel.y * 0.4 + 3.4);
 
     const angVel = new THREE.Vector3(
       (Math.random() - 0.5) * 4.5,
-      side * (1.8 + Math.random() * 2.2),
-      -side * (2.6 + Math.random() * 2.4)
+      sideHint * (1.8 + Math.random() * 2.2),
+      -sideHint * (2.4 + Math.random() * 2.4)
     );
 
     detachedWings.push({
@@ -68,7 +67,6 @@ export function createEffectsManager(scene) {
       settled: false,
     });
 
-    // Small spark/smoke burst at wing root break point
     for (let i = 0; i < 8; i += 1) {
       const pVel = new THREE.Vector3(
         (Math.random() - 0.5) * 8 + aircraftVel.x * 0.3,
@@ -76,8 +74,65 @@ export function createEffectsManager(scene) {
         (Math.random() - 0.5) * 8 + aircraftVel.z * 0.3
       );
       const color = i < 3 ? 0xf97316 : 0x475569;
-      spawnSmokePuff(worldPos, pVel, 0.35, 1.4, 0.9 + Math.random() * 0.6, color, 0.8);
+      spawnSmokePuff(worldPos, pVel, 0.32, 1.3, 0.85 + Math.random() * 0.55, color, 0.8);
     }
+  }
+
+  function spawnWingClip(side, worldPos, worldQuat, aircraftVel) {
+    spawnDetachedAssembly(createDetachedWingMesh(side), worldPos, worldQuat, aircraftVel, side);
+  }
+
+  function spawnTailClip(part, worldPos, worldQuat, aircraftVel) {
+    const sideHint = part === 'leftHStab' ? -1 : part === 'rightHStab' ? 1 : 0.4;
+    spawnDetachedAssembly(createDetachedTailMesh(part), worldPos, worldQuat, aircraftVel, sideHint);
+  }
+
+  function spawnWaterSplash(worldPos, aircraftVel, heavy = false) {
+    const origin = new THREE.Vector3(worldPos.x, -2.9, worldPos.z);
+    const count = heavy ? 22 : 12;
+    const speedScale = heavy ? 11 : 6.5;
+
+    for (let i = 0; i < count; i += 1) {
+      const pVel = new THREE.Vector3(
+        aircraftVel.x * 0.28 + (Math.random() - 0.5) * speedScale,
+        (heavy ? 3.5 : 1.8) + Math.random() * (heavy ? 7.5 : 4.2),
+        aircraftVel.z * 0.28 + (Math.random() - 0.5) * speedScale
+      );
+      const color = i % 3 === 0 ? 0xe0f2fe : 0xbae6fd;
+      spawnSmokePuff(
+        origin,
+        pVel,
+        heavy ? 0.6 : 0.4,
+        heavy ? 3.2 : 1.9,
+        heavy ? 1.5 : 0.9,
+        color,
+        0.78
+      );
+    }
+
+    if (heavy) {
+      smokeEmitters.push({
+        pos: new THREE.Vector3(worldPos.x, -2.95, worldPos.z),
+        elapsed: 0,
+        duration: 10,
+        spawnAccum: 0,
+        isWaterFoam: true,
+      });
+    }
+  }
+
+  function spawnWaterSpray(worldPos, aircraftVel) {
+    const origin = new THREE.Vector3(
+      worldPos.x + (Math.random() - 0.5) * 1.1,
+      -2.92,
+      worldPos.z + (Math.random() - 0.5) * 1.1
+    );
+    const pVel = new THREE.Vector3(
+      aircraftVel.x * 0.15 + (Math.random() - 0.5) * 2.5,
+      1.0 + Math.random() * 1.8,
+      aircraftVel.z * 0.15 + (Math.random() - 0.5) * 2.5
+    );
+    spawnSmokePuff(origin, pVel, 0.26, 1.15, 0.55, 0xe0f2fe, 0.55);
   }
 
   function spawnExplosion(worldPos, aircraftVel) {
@@ -224,13 +279,23 @@ export function createEffectsManager(scene) {
       if (em.spawnAccum >= 0.14) {
         em.spawnAccum = 0;
         const fade = 1 - em.elapsed / em.duration;
-        const pVel = new THREE.Vector3(
-          1.2 + (Math.random() - 0.5) * 1.4,
-          3.2 + Math.random() * 2.0,
-          (Math.random() - 0.5) * 1.4
-        );
-        const color = em.elapsed < 3.5 && Math.random() < 0.25 ? 0xf97316 : 0x1e293b;
-        spawnSmokePuff(em.pos, pVel, 0.55, 3.6, 2.4, color, 0.62 * fade);
+        if (em.isWaterFoam) {
+          const foamPos = new THREE.Vector3(
+            em.pos.x + (Math.random() - 0.5) * 2.2,
+            em.pos.y,
+            em.pos.z + (Math.random() - 0.5) * 2.2
+          );
+          const pVel = new THREE.Vector3((Math.random() - 0.5) * 1.2, 0.8 + Math.random() * 0.9, (Math.random() - 0.5) * 1.2);
+          spawnSmokePuff(foamPos, pVel, 0.35, 1.6, 1.4, 0xe0f2fe, 0.5 * fade);
+        } else {
+          const pVel = new THREE.Vector3(
+            1.2 + (Math.random() - 0.5) * 1.4,
+            3.2 + Math.random() * 2.0,
+            (Math.random() - 0.5) * 1.4
+          );
+          const color = em.elapsed < 3.5 && Math.random() < 0.25 ? 0xf97316 : 0x1e293b;
+          spawnSmokePuff(em.pos, pVel, 0.55, 3.6, 2.4, color, 0.62 * fade);
+        }
       }
     }
   }
@@ -254,6 +319,9 @@ export function createEffectsManager(scene) {
 
   return {
     spawnWingClip,
+    spawnTailClip,
+    spawnWaterSplash,
+    spawnWaterSpray,
     spawnExplosion,
     update,
     clear,

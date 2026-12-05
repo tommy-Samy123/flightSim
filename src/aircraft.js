@@ -81,6 +81,57 @@ export function createDetachedWingMesh(side) {
   return wingGroup;
 }
 
+function buildHorizontalTailAssembly(side, mats) {
+  const hGroup = new THREE.Group();
+  const stab = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.11, 0.85), mats.bodyWhite);
+  stab.castShadow = true;
+  hGroup.add(stab);
+
+  const elevPivot = new THREE.Group();
+  elevPivot.position.set(0, 0, 0.41);
+  const elevMesh = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.08, 0.36), mats.stripeBlue);
+  elevMesh.position.z = 0.18;
+  elevPivot.add(elevMesh);
+  hGroup.add(elevPivot);
+
+  return { hGroup, elevPivot };
+}
+
+function buildVerticalTailAssembly(mats, { includeBeacon = true } = {}) {
+  const vGroup = new THREE.Group();
+  const vStab = new THREE.Mesh(new THREE.BoxGeometry(0.13, 1.48, 1.05), mats.bodyWhite);
+  vStab.castShadow = true;
+  vGroup.add(vStab);
+
+  const rudderPivot = new THREE.Group();
+  rudderPivot.position.set(0, 0, 0.52);
+  const rudderMesh = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.42, 0.44), mats.stripeBlue);
+  rudderMesh.position.z = 0.22;
+  rudderPivot.add(rudderMesh);
+  vGroup.add(rudderPivot);
+
+  let beaconMat = null;
+  if (includeBeacon) {
+    beaconMat = new THREE.MeshStandardMaterial({
+      color: 0xef4444,
+      emissive: 0xef4444,
+      emissiveIntensity: 0.2,
+    });
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), beaconMat);
+    beacon.position.set(0, 0.78, 0.37);
+    vGroup.add(beacon);
+  }
+
+  return { vGroup, rudderPivot, beaconMat };
+}
+
+export function createDetachedTailMesh(part) {
+  const mats = createWingMaterials();
+  if (part === 'leftHStab') return buildHorizontalTailAssembly(-1, mats).hGroup;
+  if (part === 'rightHStab') return buildHorizontalTailAssembly(1, mats).hGroup;
+  return buildVerticalTailAssembly(mats, { includeBeacon: false }).vGroup;
+}
+
 export function createAircraft() {
   const root = new THREE.Group();
 
@@ -364,40 +415,44 @@ export function createAircraft() {
   const leftAileronPivot = leftWingAsm.aileronPivot;
   const rightAileronPivot = rightWingAsm.aileronPivot;
 
-  // --- Empennage (Tail Surfaces) ---
-  const hStab = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.11, 0.85), bodyWhite);
-  hStab.position.set(0, 0.28, 4.95);
-  hStab.castShadow = true;
-  root.add(hStab);
+  // --- Empennage (Detachable Horizontal & Vertical Tail Fins) ---
+  const hStabCenter = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.11, 0.85), bodyWhite);
+  hStabCenter.position.set(0, 0.28, 4.95);
+  hStabCenter.castShadow = true;
+  root.add(hStabCenter);
 
-  const elevatorPivot = new THREE.Group();
-  elevatorPivot.position.set(0, 0.28, 5.36);
-  const elevatorMesh = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.08, 0.36), stripeBlue);
-  elevatorMesh.position.z = 0.18;
-  elevatorPivot.add(elevatorMesh);
-  root.add(elevatorPivot);
+  const leftHStabAsm = buildHorizontalTailAssembly(-1, sharedMats);
+  leftHStabAsm.hGroup.position.set(-0.95, 0.28, 4.95);
+  root.add(leftHStabAsm.hGroup);
 
-  const vStab = new THREE.Mesh(new THREE.BoxGeometry(0.13, 1.48, 1.05), bodyWhite);
-  vStab.position.set(0, 0.98, 4.88);
-  vStab.castShadow = true;
-  root.add(vStab);
+  const rightHStabAsm = buildHorizontalTailAssembly(1, sharedMats);
+  rightHStabAsm.hGroup.position.set(0.95, 0.28, 4.95);
+  root.add(rightHStabAsm.hGroup);
 
-  const rudderPivot = new THREE.Group();
-  rudderPivot.position.set(0, 0.98, 5.4);
-  const rudderMesh = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.42, 0.44), stripeBlue);
-  rudderMesh.position.z = 0.22;
-  rudderPivot.add(rudderMesh);
-  root.add(rudderPivot);
+  const vTailAsm = buildVerticalTailAssembly(sharedMats, { includeBeacon: true });
+  vTailAsm.vGroup.position.set(0, 0.98, 4.88);
+  root.add(vTailAsm.vGroup);
 
-  // Tail Strobe Beacon
-  const beaconMat = new THREE.MeshStandardMaterial({
-    color: 0xef4444,
-    emissive: 0xef4444,
-    emissiveIntensity: 0.2,
-  });
-  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), beaconMat);
-  beacon.position.set(0, 1.76, 5.25);
-  root.add(beacon);
+  // Sheared tail stubs shown when tail fins clip off
+  const leftTailStub = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.48), darkMetal);
+  leftTailStub.position.set(-0.27, 0.28, 4.95);
+  leftTailStub.visible = false;
+  root.add(leftTailStub);
+
+  const rightTailStub = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.48), darkMetal);
+  rightTailStub.position.set(0.27, 0.28, 4.95);
+  rightTailStub.visible = false;
+  root.add(rightTailStub);
+
+  const vTailStub = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.18, 0.62), darkMetal);
+  vTailStub.position.set(0, 0.32, 4.88);
+  vTailStub.visible = false;
+  root.add(vTailStub);
+
+  const leftElevPivot = leftHStabAsm.elevPivot;
+  const rightElevPivot = rightHStabAsm.elevPivot;
+  const rudderPivot = vTailAsm.rudderPivot;
+  const beaconMat = vTailAsm.beaconMat;
 
   // --- Retractable Landing Gear ---
   function makeWheelAssembly(radius) {
@@ -450,12 +505,30 @@ export function createAircraft() {
       grp.getWorldPosition(targetPos);
       grp.getWorldQuaternion(targetQuat);
     },
+    getTailWorldTransform(part, targetPos, targetQuat) {
+      const grp =
+        part === 'leftHStab'
+          ? leftHStabAsm.hGroup
+          : part === 'rightHStab'
+            ? rightHStabAsm.hGroup
+            : vTailAsm.vGroup;
+      root.updateMatrixWorld(true);
+      grp.getWorldPosition(targetPos);
+      grp.getWorldQuaternion(targetQuat);
+    },
     updateVisuals(state, dt, elapsed) {
       root.visible = !state.crashed;
       leftWingAsm.wingGroup.visible = !state.leftWingClipped;
       rightWingAsm.wingGroup.visible = !state.rightWingClipped;
       leftStub.visible = state.leftWingClipped;
       rightStub.visible = state.rightWingClipped;
+
+      leftHStabAsm.hGroup.visible = !state.leftTailClipped;
+      rightHStabAsm.hGroup.visible = !state.rightTailClipped;
+      vTailAsm.vGroup.visible = !state.vTailClipped;
+      leftTailStub.visible = state.leftTailClipped;
+      rightTailStub.visible = state.rightTailClipped;
+      vTailStub.visible = state.vTailClipped;
 
       // Spin propeller proportional to RPM
       const rps = (state.rpm / 60) * 0.55;
@@ -471,7 +544,8 @@ export function createAircraft() {
       // Control surfaces visual deflection
       leftAileronPivot.rotation.x = state.rollInput * 0.42;
       rightAileronPivot.rotation.x = -state.rollInput * 0.42;
-      elevatorPivot.rotation.x = -state.pitchInput * 0.45;
+      leftElevPivot.rotation.x = -state.pitchInput * 0.45;
+      rightElevPivot.rotation.x = -state.pitchInput * 0.45;
       rudderPivot.rotation.y = -state.rudderInput * 0.48;
 
       // Cockpit animated yoke & throttle lever

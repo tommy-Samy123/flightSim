@@ -14,9 +14,13 @@ const GEAR_DAMPER_C = 11500;
 const GEAR_STATIC_SAG = 0.214;
 const GEAR_MAX_TRAVEL = 0.44;
 
-// Touchdown thresholds (with landing gear deployed)
+// Land touchdown thresholds (with landing gear deployed)
 const BOUNCE_THRESHOLD_MPS = 2.15; // ~423 FPM triggers a bounce
 const HARD_CRASH_MPS = 5.33;       // ~1050 FPM destroys the landing gear & explodes
+
+// Water touchdown thresholds (must be softer than land; exceeding these sinks the aircraft)
+const WATER_SAFE_GEAR_UP_MPS = 2.6;   // ~512 FPM max safe water landing (gear up)
+const WATER_SAFE_GEAR_DOWN_MPS = 1.45; // ~285 FPM max safe water skim (gear down)
 
 // Wing impact probes (mid-panel and tip)
 const LEFT_WING_PROBES = [
@@ -28,14 +32,27 @@ const RIGHT_WING_PROBES = [
   new THREE.Vector3(5.55, 0.9, -0.15),
 ];
 
-// Main body crash probes: any contact with ground/water explodes the airframe
+// Tail fin impact probes (horizontal stabilizers & vertical fin)
+const LEFT_HTAIL_PROBES = [
+  new THREE.Vector3(-1.25, 0.28, 5.15),
+  new THREE.Vector3(-1.66, 0.28, 5.35),
+];
+const RIGHT_HTAIL_PROBES = [
+  new THREE.Vector3(1.25, 0.28, 5.15),
+  new THREE.Vector3(1.66, 0.28, 5.35),
+];
+const VTAIL_PROBES = [
+  new THREE.Vector3(0, 1.38, 5.25),
+  new THREE.Vector3(0, 1.74, 5.2),
+];
+const VENTRAL_TAIL_PROBE = new THREE.Vector3(0, -0.02, 4.95);
+
+// Main body crash probes: any contact with solid ground explodes the airframe
 const BODY_CRASH_PROBES = [
   { label: 'TOP', local: new THREE.Vector3(0, 0.92, 0.2), isBelly: false },
-  { label: 'TAIL FIN', local: new THREE.Vector3(0, 1.76, 5.1), isBelly: false },
   { label: 'LEFT SIDE', local: new THREE.Vector3(-0.7, 0.05, 0.1), isBelly: false },
   { label: 'RIGHT SIDE', local: new THREE.Vector3(0.7, 0.05, 0.1), isBelly: false },
   { label: 'NOSE', local: new THREE.Vector3(0, -0.1, -2.92), isBelly: false },
-  { label: 'TAIL BOOM', local: new THREE.Vector3(0, 0.08, 4.95), isBelly: false },
   { label: 'BELLY', local: new THREE.Vector3(0, -0.54, -1.2), isBelly: true },
   { label: 'BELLY', local: new THREE.Vector3(0, -0.54, 0.8), isBelly: true },
 ];
@@ -57,6 +74,7 @@ export function createFlightPhysics() {
   let bodyPitchRate = 0;
   let bodyRollRate = 0;
   let bodyYawRate = 0;
+  let waterSprayAccum = 0;
 
   // Reusable math temporaries
   const forward = new THREE.Vector3();
@@ -88,13 +106,19 @@ export function createFlightPhysics() {
     gearBlockedTimer: 0,
     onGround: true,
     onGear: true,
+    onWater: false,
     onPaved: true,
     stalling: false,
     brakes: false,
     crashed: false,
     crashReason: '',
+    sinking: false,
+    sinkReason: '',
     leftWingClipped: false,
     rightWingClipped: false,
+    leftTailClipped: false,
+    rightTailClipped: false,
+    vTailClipped: false,
     bounceTimer: 0,
     lastBounceFpm: 0,
     bounceLabel: 'BOUNCE',
@@ -118,6 +142,7 @@ export function createFlightPhysics() {
   function triggerCrash(reason) {
     if (state.crashed) return;
     state.crashed = true;
+    state.sinking = false;
     state.crashReason = reason;
     state.engineOn = false;
     state.stalling = false;
@@ -131,6 +156,23 @@ export function createFlightPhysics() {
     angVel.set(0, 0, 0);
   }
 
+  function triggerSinking(reason) {
+    if (state.sinking || state.crashed) return;
+    state.sinking = true;
+    state.onWater = true;
+    state.onGround = false;
+    state.onGear = false;
+    state.sinkReason = reason;
+    state.engineOn = false;
+    state.stalling = false;
+    pendingEvents.push({
+      type: 'waterSplash',
+      position: position.clone(),
+      velocity: velocity.clone(),
+      heavy: true,
+    });
+  }
+
   function reset() {
     const startZ = RUNWAY.startZ - 45;
     const groundY = getTerrainHeight(0, startZ);
@@ -142,6 +184,7 @@ export function createFlightPhysics() {
     bodyPitchRate = 0;
     bodyRollRate = 0;
     bodyYawRate = 0;
+    waterSprayAccum = 0;
     pendingEvents.length = 0;
 
     state.engineOn = false;
@@ -155,13 +198,19 @@ export function createFlightPhysics() {
     state.gearBlockedTimer = 0;
     state.onGround = true;
     state.onGear = true;
+    state.onWater = false;
     state.onPaved = true;
     state.stalling = false;
     state.brakes = false;
     state.crashed = false;
     state.crashReason = '';
+    state.sinking = false;
+    state.sinkReason = '';
     state.leftWingClipped = false;
     state.rightWingClipped = false;
+    state.leftTailClipped = false;
+    state.rightTailClipped = false;
+    state.vTailClipped = false;
     state.bounceTimer = 0;
     state.lastBounceFpm = 0;
     state.bounceLabel = 'BOUNCE';
@@ -207,16 +256,95 @@ export function createFlightPhysics() {
     }
   }
 
+  function checkTailFinCollisions(speed) {
+    // 1. Left & Right Horizontal Tail Fins
+    const hTailSides = [
+      { side: -1, part: 'leftHStab', clippedKey: 'leftTailClipped', probes: LEFT_HTAIL_PROBES, label: 'LEFT TAIL FIN CLIPPED' },
+      { side: 1, part: 'rightHStab', clippedKey: 'rightTailClipped', probes: RIGHT_HTAIL_PROBES, label: 'RIGHT TAIL FIN CLIPPED' },
+    ];
+
+    for (const t of hTailSides) {
+      if (state[t.clippedKey]) continue;
+      for (let i = 0; i < t.probes.length; i += 1) {
+        pWorld.copy(t.probes[i]).applyQuaternion(quaternion).add(position);
+        const surfY = getSurfaceHeight(pWorld.x, pWorld.z);
+        if (surfY - pWorld.y > 0.01) {
+          state[t.clippedKey] = true;
+          pendingEvents.push({ type: 'tailClip', part: t.part });
+
+          // Tail fin impact lifts tail (nose-down pitch kick) and twists yaw/roll
+          velocity.y = Math.max(velocity.y, 1.0);
+          bodyPitchRate -= 0.38;
+          bodyRollRate += t.side * 0.42;
+          bodyYawRate += -t.side * Math.min(0.55, 0.15 + speed * 0.01);
+
+          state.bounceLabel = t.label;
+          state.bounceTimer = 2.2;
+          break;
+        }
+      }
+    }
+
+    // 2. Vertical Tail Fin (clips on upright/side graze; inverted ground strike explodes)
+    if (!state.vTailClipped) {
+      for (let i = 0; i < VTAIL_PROBES.length; i += 1) {
+        pWorld.copy(VTAIL_PROBES[i]).applyQuaternion(quaternion).add(position);
+        const terrainY = getTerrainHeight(pWorld.x, pWorld.z);
+        const surfY = Math.max(terrainY, WATER_LEVEL);
+        if (surfY - pWorld.y > 0.015) {
+          if (up.y < 0.25 && terrainY >= WATER_LEVEL) {
+            triggerCrash('BODY IMPACT (TAIL FIN)');
+            return true;
+          }
+          state.vTailClipped = true;
+          pendingEvents.push({ type: 'tailClip', part: 'vTail' });
+          bodyYawRate += (Math.random() > 0.5 ? 1 : -1) * 0.5;
+          bodyPitchRate -= 0.25;
+          state.bounceLabel = 'VERTICAL FIN CLIPPED';
+          state.bounceTimer = 2.2;
+          break;
+        }
+      }
+    }
+
+    // 3. Ventral tail-boom scrape/strike on extreme pitch-up near solid ground
+    pWorld.copy(VENTRAL_TAIL_PROBE).applyQuaternion(quaternion).add(position);
+    const tailTerrainY = getTerrainHeight(pWorld.x, pWorld.z);
+    if (tailTerrainY >= WATER_LEVEL) {
+      const tailPen = tailTerrainY - pWorld.y;
+      if (tailPen > 0.01 && up.y > 0.65) {
+        if (-velocity.y >= 4.5) {
+          triggerCrash('SEVERE TAIL STRIKE');
+          return true;
+        }
+        // Physical tail-strike rebound: pushes tail up (nose pitches down) and adds scrape drag
+        position.y += tailPen * 0.7;
+        if (velocity.y < 0) velocity.y = Math.min(1.6, -velocity.y * 0.35 + 0.45);
+        bodyPitchRate = Math.min(bodyPitchRate, -0.36);
+        velocity.x *= 0.992;
+        velocity.z *= 0.992;
+        if (state.bounceTimer <= 0.2) {
+          state.lastBounceFpm = Math.round(Math.abs(velocity.y) * MPS_TO_FPM);
+          state.bounceLabel = 'TAIL STRIKE';
+          state.bounceTimer = 1.8;
+        }
+      }
+    }
+
+    return false;
+  }
+
   function checkBodyCrash(gearDeployed, isUprightForGear) {
     for (let i = 0; i < BODY_CRASH_PROBES.length; i += 1) {
       const pt = BODY_CRASH_PROBES[i];
       pWorld.copy(pt.local).applyQuaternion(quaternion).add(position);
       const terrainY = getTerrainHeight(pWorld.x, pWorld.z);
-      const surfY = Math.max(terrainY, WATER_LEVEL);
-      if (surfY - pWorld.y > 0.015) {
-        if (terrainY < WATER_LEVEL) {
-          triggerCrash('WATER IMPACT');
-        } else if (pt.isBelly && !gearDeployed) {
+      if (terrainY < WATER_LEVEL) {
+        // Water impacts are handled by buoyancy/sinking logic, not land explosions
+        continue;
+      }
+      if (terrainY - pWorld.y > 0.015) {
+        if (pt.isBelly && !gearDeployed) {
           triggerCrash('BELLY IMPACT · GEAR UP');
         } else if (!isUprightForGear) {
           triggerCrash(`BODY IMPACT (${pt.label})`);
@@ -229,8 +357,35 @@ export function createFlightPhysics() {
     return false;
   }
 
+  function stepSinking(subDt) {
+    const seabedY = getTerrainHeight(position.x, position.z);
+    const targetRestY = seabedY + 0.58;
+
+    // Water drag quickly arrests forward motion while plane floods and sinks
+    velocity.x *= Math.exp(-2.8 * subDt);
+    velocity.z *= Math.exp(-2.8 * subDt);
+    const sinkRate = position.y > targetRestY ? -1.05 : 0;
+    velocity.y += (sinkRate - velocity.y) * (1 - Math.exp(-2.4 * subDt));
+    position.addScaledVector(velocity, subDt);
+
+    if (position.y < targetRestY) {
+      position.y = targetRestY;
+      velocity.set(0, 0, 0);
+    }
+
+    // Settle nose-down slightly as it sinks beneath the surface
+    euler.setFromQuaternion(quaternion, 'YXZ');
+    euler.x += (-0.22 - euler.x) * (1 - Math.exp(-1.5 * subDt));
+    euler.z += (0.14 - euler.z) * (1 - Math.exp(-1.2 * subDt));
+    quaternion.setFromEuler(euler);
+  }
+
   function stepSub(subDt, input) {
     if (state.crashed) return;
+    if (state.sinking) {
+      stepSinking(subDt);
+      return;
+    }
 
     // Basis vectors
     forward.set(0, 0, -1).applyQuaternion(quaternion).normalize();
@@ -244,9 +399,17 @@ export function createFlightPhysics() {
     const overWater = terrainY < WATER_LEVEL;
     state.onPaved = !overWater && isOnPavedSurface(position.x, position.z);
 
-    // 1. Rotational Dynamics (smooth, damped rates; greatly reduced sensitivity)
+    // 1. Rotational Dynamics (smooth, damped rates; degraded if tail fins are clipped)
     const rateResponse = 1 - Math.exp(-7.5 * subDt);
     const yawResponse = 1 - Math.exp(-6.0 * subDt);
+
+    let tailPitchScale = 1.0;
+    if (state.leftTailClipped && state.rightTailClipped) {
+      tailPitchScale = 0.24;
+    } else if (state.leftTailClipped || state.rightTailClipped) {
+      tailPitchScale = 0.58;
+    }
+    const vTailScale = state.vTailClipped ? 0.12 : 1.0;
 
     if (state.onGear) {
       // Ground steering with rudder (A/D) proportional to rolling speed
@@ -262,7 +425,7 @@ export function createFlightPhysics() {
       euler.setFromQuaternion(quaternion, 'YXZ');
       const rotateAuthority = Math.max(0, Math.min(1, (forwardSpeed - 10.5) / 13.5));
       const noseRestoring = input.pitch <= 0.05 ? -euler.x * 2.2 : 0;
-      const targetPitch = input.pitch * 0.42 * rotateAuthority + noseRestoring;
+      const targetPitch = input.pitch * 0.42 * rotateAuthority * tailPitchScale + noseRestoring;
       bodyPitchRate += (targetPitch - bodyPitchRate) * rateResponse;
       qTemp.setFromAxisAngle(axisX, bodyPitchRate * subDt);
       quaternion.multiply(qTemp);
@@ -271,10 +434,10 @@ export function createFlightPhysics() {
       bodyRollRate *= Math.exp(-12 * subDt);
       euler.setFromQuaternion(quaternion, 'YXZ');
       euler.z *= Math.exp(-8.5 * subDt);
-      euler.x = Math.max(-0.045, Math.min(0.20, euler.x));
+      euler.x = Math.max(-0.045, Math.min(0.2, euler.x));
       quaternion.setFromEuler(euler);
     } else {
-      // Airborne flight control authority scales smoothly through takeoff speed
+      // Airborne / Water flight control authority
       const airAuthority = Math.min(1.0, Math.max(0.06, (forwardSpeed - 3.5) / 30));
 
       // Asymmetric roll drag/drop if one wing has been clipped off
@@ -285,6 +448,10 @@ export function createFlightPhysics() {
         wingClipRollBias = 0.82 * airAuthority;
       }
 
+      // Nose-heavy drift if horizontal tail fins are lost
+      const tailPitchBias =
+        state.leftTailClipped || state.rightTailClipped ? -0.14 * (1 - tailPitchScale) * airAuthority : 0;
+
       // Gentle dihedral self-leveling when stick is neutral and bank < 38 deg
       euler.setFromQuaternion(quaternion, 'YXZ');
       let dihedralRoll = 0;
@@ -292,9 +459,9 @@ export function createFlightPhysics() {
         dihedralRoll = euler.z * 0.14 * airAuthority;
       }
 
-      const targetPitch = input.pitch * 0.44 * airAuthority;
+      const targetPitch = input.pitch * 0.44 * airAuthority * tailPitchScale + tailPitchBias;
       const targetRoll = input.roll * 0.88 * airAuthority + wingClipRollBias + dihedralRoll;
-      const targetYaw = input.rudder * 0.36 * airAuthority;
+      const targetYaw = input.rudder * 0.36 * airAuthority * vTailScale;
 
       bodyPitchRate += (targetPitch - bodyPitchRate) * rateResponse;
       bodyRollRate += (targetRoll - bodyRollRate) * rateResponse;
@@ -305,10 +472,10 @@ export function createFlightPhysics() {
       qTemp.setFromAxisAngle(axisZ, bodyRollRate * subDt);
       quaternion.multiply(qTemp);
 
-      // Coordinated bank-turn yaw (vanishes smoothly when inverted)
+      // Coordinated bank-turn yaw (reduced if vertical tail fin is lost)
       euler.setFromQuaternion(quaternion, 'YXZ');
       const bankTurnYaw =
-        Math.sin(euler.z) * 0.22 * Math.max(0, up.y) * Math.min(1, forwardSpeed / 26);
+        Math.sin(euler.z) * 0.22 * vTailScale * Math.max(0, up.y) * Math.min(1, forwardSpeed / 26);
       const totalYawRate = bodyYawRate + bankTurnYaw;
       qTemp.setFromAxisAngle(axisY, totalYawRate * subDt);
       quaternion.premultiply(qTemp);
@@ -367,7 +534,7 @@ export function createFlightPhysics() {
     const stallSpeed = 19.5 - flapFraction * 4.0;
     const criticalAoa = 0.29; // ~16.6 deg
     let stallFactor = 1.0;
-    if (!state.onGround && (Math.abs(aoa) > criticalAoa || airForwardSpeed < stallSpeed)) {
+    if (!state.onGround && !state.onWater && (Math.abs(aoa) > criticalAoa || airForwardSpeed < stallSpeed)) {
       const speedRatio = airForwardSpeed < stallSpeed ? Math.pow(airForwardSpeed / stallSpeed, 1.5) : 1.0;
       const aoaExcess = Math.max(0, Math.abs(aoa) - criticalAoa);
       const aoaRatio = Math.max(0.3, 1 - aoaExcess * 2.2);
@@ -396,26 +563,79 @@ export function createFlightPhysics() {
       force.addScaledVector(velocity, -dragMag / speed);
     }
 
-    // Continuous side-slip keel & mild vertical airframe damping (no onGround step jump!)
-    force.addScaledVector(right, -vRight * (state.onGear ? 3400 : 1200));
+    // Continuous side-slip keel & mild vertical airframe damping (reduced yaw keel if vTail lost)
+    const keelScale = state.vTailClipped ? 0.32 : 1.0;
+    force.addScaledVector(right, -vRight * (state.onGear ? 3400 : 1200 * keelScale));
     force.addScaledVector(up, -vUp * 110);
 
-    // 4. Landing Gear Suspension, Bounce & Crash Detection
+    // 4. Water Landing & Buoyancy vs. Land Gear Suspension
     const isUprightForGear = up.y > 0.72;
     const gearDeployed = state.gearDeploy >= 0.7;
 
     let gearContact = false;
-    if (isUprightForGear && gearDeployed) {
+    let waterContact = false;
+
+    if (overWater) {
+      const contactThresholdY = WATER_LEVEL + (gearDeployed ? 1.25 : 0.78);
+      if (position.y <= contactThresholdY) {
+        const wasFlyingAboveWater = !state.onWater;
+        const impactSpeed = -velocity.y;
+        const maxSafeWaterSpeed = gearDeployed ? WATER_SAFE_GEAR_DOWN_MPS : WATER_SAFE_GEAR_UP_MPS;
+        euler.setFromQuaternion(quaternion, 'YXZ');
+
+        // Water landings must be softer than land: too hard, steep nose-down, or rolled -> sink!
+        if (
+          wasFlyingAboveWater &&
+          (up.y < 0.78 || euler.x < -0.24 || impactSpeed > maxSafeWaterSpeed)
+        ) {
+          const fpm = Math.round(Math.max(0, impactSpeed) * MPS_TO_FPM);
+          const reason =
+            up.y < 0.78
+              ? 'UNLEVEL WATER IMPACT'
+              : gearDeployed && impactSpeed > WATER_SAFE_GEAR_DOWN_MPS
+                ? `GEAR CAUGHT WATER (-${fpm} FPM)`
+                : `HARD WATER IMPACT (-${fpm} FPM)`;
+          triggerSinking(reason);
+          return;
+        }
+
+        waterContact = true;
+        if (wasFlyingAboveWater && velocity.y < -0.35) {
+          pendingEvents.push({
+            type: 'waterSplash',
+            position: position.clone(),
+            velocity: velocity.clone(),
+            heavy: false,
+          });
+          state.lastBounceFpm = Math.round(Math.abs(velocity.y) * MPS_TO_FPM);
+          state.bounceLabel = 'WATER LANDING';
+          state.bounceTimer = 2.0;
+        }
+
+        // Hydrodynamic buoyancy & water damping keep the belly floating/skimming softly
+        const waterlineY = WATER_LEVEL + 0.72;
+        const draftPen = waterlineY - position.y;
+        if (draftPen > 0) {
+          const buoyancy = draftPen * 26000 - velocity.y * 9200;
+          if (buoyancy > 0) {
+            force.y += buoyancy;
+          }
+        }
+
+        // Gentle roll leveling & planing pitch trim on water
+        euler.z *= Math.exp(-5.5 * subDt);
+        euler.x = Math.max(-0.04, Math.min(0.18, euler.x));
+        if (input.pitch <= 0.05) {
+          euler.x += (0.03 - euler.x) * (1 - Math.exp(-2.5 * subDt));
+        }
+        quaternion.setFromEuler(euler);
+      }
+    } else if (isUprightForGear && gearDeployed) {
       const unloadedContactY = groundY + AIRCRAFT_GEAR_HEIGHT + GEAR_STATIC_SAG;
       const penetration = unloadedContactY - position.y;
       const wasAirborne = !state.onGround;
 
       if (penetration > 0) {
-        if (overWater) {
-          triggerCrash('WATER IMPACT');
-          return;
-        }
-
         const impactSpeed = -velocity.y;
         if (wasAirborne && impactSpeed > HARD_CRASH_MPS) {
           const fpm = Math.round(impactSpeed * MPS_TO_FPM);
@@ -446,7 +666,7 @@ export function createFlightPhysics() {
     velocity.addScaledVector(force, subDt / mass);
     position.addScaledVector(velocity, subDt);
 
-    // Clamp gear bottom travel only when gear is deployed and upright
+    // Clamp gear bottom travel only when gear is deployed and upright on land
     if (isUprightForGear && gearDeployed && !overWater) {
       const postGroundY = getSurfaceHeight(position.x, position.z);
       const minBottomY = postGroundY + AIRCRAFT_GEAR_HEIGHT + GEAR_STATIC_SAG - GEAR_MAX_TRAVEL;
@@ -456,16 +676,20 @@ export function createFlightPhysics() {
       }
     }
 
-    // 6. Wing Clipping & Main Body Crash Detection (post-integration)
+    // 6. Wing Clipping, Tail Fin Collisions & Main Body Crash Detection
     checkWingStrikes(speed);
+    if (checkTailFinCollisions(speed)) {
+      return;
+    }
     if (checkBodyCrash(gearDeployed, isUprightForGear)) {
       return;
     }
 
-    state.onGear = gearContact && gearDeployed && isUprightForGear;
+    state.onGear = gearContact && gearDeployed && isUprightForGear && !overWater;
+    state.onWater = waterContact && overWater;
     state.onGround = state.onGear;
 
-    // 7. Rolling resistance & wheel brakes on runway/terrain
+    // 7. Rolling resistance on land / hydrodynamic drag & wake spray on water
     if (state.onGear) {
       const surfaceFriction = state.onPaved ? 0.016 : 0.075;
       const brakeFriction = input.brakes ? 0.38 : 0;
@@ -481,6 +705,30 @@ export function createFlightPhysics() {
         velocity.x = 0;
         velocity.z = 0;
       }
+    } else if (state.onWater) {
+      const horizSpeed = Math.hypot(velocity.x, velocity.z);
+      if (horizSpeed > 0.05) {
+        const waterDragAccel = (gearDeployed ? 0.72 : 0.22) * gravity + 0.008 * horizSpeed * horizSpeed;
+        const decel = Math.min(horizSpeed, waterDragAccel * subDt);
+        const scale = (horizSpeed - decel) / horizSpeed;
+        velocity.x *= scale;
+        velocity.z *= scale;
+
+        if (horizSpeed > 5.5) {
+          waterSprayAccum += subDt;
+          if (waterSprayAccum >= 0.08) {
+            waterSprayAccum = 0;
+            pendingEvents.push({
+              type: 'waterSpray',
+              position: position.clone(),
+              velocity: velocity.clone(),
+            });
+          }
+        }
+      } else {
+        velocity.x = 0;
+        velocity.z = 0;
+      }
     }
   }
 
@@ -492,19 +740,19 @@ export function createFlightPhysics() {
       return pendingEvents.splice(0, pendingEvents.length);
     },
     toggleEngine() {
-      if (state.crashed) return false;
+      if (state.crashed || state.sinking) return false;
       state.engineOn = !state.engineOn;
       return state.engineOn;
     },
     cycleFlaps() {
-      if (state.crashed) return state.targetFlapAngle;
+      if (state.crashed || state.sinking) return state.targetFlapAngle;
       state.flapIndex = (state.flapIndex + 1) % FLAP_STEPS.length;
       state.targetFlapAngle = FLAP_STEPS[state.flapIndex];
       return state.targetFlapAngle;
     },
     toggleGear() {
-      if (state.crashed) return state.gearDown;
-      // Weight-on-wheels squat switch blocks retracting gear while on the ground
+      if (state.crashed || state.sinking) return state.gearDown;
+      // Weight-on-wheels squat switch blocks retracting gear while on solid ground
       if (state.onGround && state.gearDown) {
         state.gearBlockedTimer = 1.4;
         return state.gearDown;
@@ -520,6 +768,26 @@ export function createFlightPhysics() {
         state.pitchInput = 0;
         state.rollInput = 0;
         state.rudderInput = 0;
+        return;
+      }
+
+      if (state.sinking) {
+        state.rpm *= Math.exp(-3.0 * dt);
+        state.pitchInput = 0;
+        state.rollInput = 0;
+        state.rudderInput = 0;
+        const subSteps = Math.max(1, Math.ceil(dt / 0.01));
+        const subDt = dt / subSteps;
+        for (let i = 0; i < subSteps; i += 1) {
+          stepSinking(subDt);
+        }
+        euler.setFromQuaternion(quaternion, 'YXZ');
+        state.airspeedKnots = Math.round(velocity.length() * MPS_TO_KNOTS);
+        state.altitudeFeet = Math.round((position.y - AIRCRAFT_GEAR_HEIGHT) * METERS_TO_FEET);
+        state.aglFeet = 0;
+        state.verticalSpeedFpm = Math.round(velocity.y * MPS_TO_FPM);
+        state.pitchDeg = THREE.MathUtils.radToDeg(euler.x);
+        state.rollDeg = THREE.MathUtils.radToDeg(euler.z);
         return;
       }
 
@@ -554,12 +822,12 @@ export function createFlightPhysics() {
       state.rudderInput = input.rudder;
       state.brakes = input.brakes;
 
-      // 2. Fixed-cap physics substeps for smooth suspension & crash detection
+      // 2. Fixed-cap physics substeps for smooth suspension, water & crash detection
       const subSteps = Math.max(1, Math.ceil(dt / 0.01));
       const subDt = dt / subSteps;
       for (let i = 0; i < subSteps; i += 1) {
         stepSub(subDt, input);
-        if (state.crashed) break;
+        if (state.crashed || state.sinking) break;
       }
 
       // 3. Keep aircraft inside world bounds softly
@@ -581,13 +849,13 @@ export function createFlightPhysics() {
       let hdg = ((-THREE.MathUtils.radToDeg(euler.y)) % 360 + 360) % 360;
       if (hdg === 0) hdg = 360;
 
-      const terrainY = getSurfaceHeight(position.x, position.z);
+      const surfaceY = getSurfaceHeight(position.x, position.z);
       const gearClearance = state.gearDeploy >= 0.7 ? AIRCRAFT_GEAR_HEIGHT : 0.54;
       const speed = velocity.length();
 
       state.airspeedKnots = Math.round(speed * MPS_TO_KNOTS);
       state.altitudeFeet = Math.round((position.y - AIRCRAFT_GEAR_HEIGHT) * METERS_TO_FEET);
-      state.aglFeet = Math.max(0, Math.round((position.y - terrainY - gearClearance) * METERS_TO_FEET));
+      state.aglFeet = Math.max(0, Math.round((position.y - surfaceY - gearClearance) * METERS_TO_FEET));
       state.verticalSpeedFpm = Math.round(velocity.y * MPS_TO_FPM);
       state.headingDeg = Math.round(hdg);
       state.pitchDeg = THREE.MathUtils.radToDeg(euler.x);

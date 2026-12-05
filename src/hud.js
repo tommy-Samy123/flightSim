@@ -83,6 +83,7 @@ export function createHud({
     annBrakes: document.getElementById('ann-brakes'),
     annCrash: document.getElementById('ann-crash'),
     crashBanner: document.getElementById('crash-banner'),
+    crashTitle: document.querySelector('#crash-banner .crash-title'),
     crashReason: document.getElementById('crash-reason'),
     btnCrashReset: document.getElementById('btn-crash-reset'),
     valIas: document.getElementById('val-ias'),
@@ -189,6 +190,12 @@ export function createHud({
       if (state.crashed) {
         els.annFlightMode.textContent = 'DESTROYED';
         els.annFlightMode.classList.remove('airborne');
+      } else if (state.sinking) {
+        els.annFlightMode.textContent = 'SINKING';
+        els.annFlightMode.classList.remove('airborne');
+      } else if (state.onWater) {
+        els.annFlightMode.textContent = 'ON WATER';
+        els.annFlightMode.classList.add('airborne');
       } else if (state.onGround) {
         els.annFlightMode.textContent = state.onPaved ? 'ON RUNWAY' : 'ON TERRAIN';
         els.annFlightMode.classList.remove('airborne');
@@ -197,33 +204,45 @@ export function createHud({
         els.annFlightMode.classList.add('airborne');
       }
 
-      els.annStall.classList.toggle('hidden', !state.stalling || state.crashed);
-      const gearWarning = !state.crashed && !state.gearDown && !state.onGround && state.aglFeet < 180;
+      const terminal = state.crashed || state.sinking;
+      els.annStall.classList.toggle('hidden', !state.stalling || terminal);
+      const gearWarning = !terminal && !state.gearDown && !state.onGround && !state.onWater && state.aglFeet < 180;
       els.annGear.classList.toggle('hidden', !gearWarning);
-      els.annBounce.classList.toggle('hidden', state.bounceTimer <= 0 || state.crashed);
-      if (state.bounceTimer > 0 && !state.crashed) {
-        els.annBounce.textContent = state.bounceLabel.includes('WING')
-          ? state.bounceLabel
-          : `${state.bounceLabel} · -${state.lastBounceFpm} FPM`;
+      els.annBounce.classList.toggle('hidden', state.bounceTimer <= 0 || terminal);
+      if (state.bounceTimer > 0 && !terminal) {
+        els.annBounce.textContent =
+          state.bounceLabel.includes('WING') || state.bounceLabel.includes('TAIL') || state.bounceLabel.includes('FIN')
+            ? state.bounceLabel
+            : `${state.bounceLabel} · -${state.lastBounceFpm} FPM`;
       }
 
       const anyWingClipped = state.leftWingClipped || state.rightWingClipped;
-      els.annWing.classList.toggle('hidden', !anyWingClipped || state.crashed);
-      if (anyWingClipped) {
-        if (state.leftWingClipped && state.rightWingClipped) {
-          els.annWing.textContent = 'BOTH WINGS CLIPPED';
-        } else {
-          els.annWing.textContent = state.leftWingClipped ? 'L WING CLIPPED' : 'R WING CLIPPED';
-        }
+      const anyTailClipped = state.leftTailClipped || state.rightTailClipped || state.vTailClipped;
+      els.annWing.classList.toggle('hidden', (!anyWingClipped && !anyTailClipped) || terminal);
+      if (anyWingClipped || anyTailClipped) {
+        const parts = [];
+        if (state.leftWingClipped && state.rightWingClipped) parts.push('BOTH WINGS');
+        else if (state.leftWingClipped) parts.push('L WING');
+        else if (state.rightWingClipped) parts.push('R WING');
+        if (anyTailClipped) parts.push('TAIL FIN');
+        els.annWing.textContent = `${parts.join(' + ')} CLIPPED`;
       }
 
-      els.annGearLock.classList.toggle('hidden', state.gearBlockedTimer <= 0 || state.crashed);
-      els.annBrakes.classList.toggle('hidden', !(state.brakes && state.onGround) || state.crashed);
-      els.annCrash.classList.toggle('hidden', !state.crashed);
+      els.annGearLock.classList.toggle('hidden', state.gearBlockedTimer <= 0 || terminal);
+      els.annBrakes.classList.toggle('hidden', !(state.brakes && state.onGround) || terminal);
+      els.annCrash.classList.toggle('hidden', !terminal);
+      if (terminal) {
+        els.annCrash.textContent = state.sinking ? 'SINKING' : 'CRASHED';
+      }
 
-      els.crashBanner.classList.toggle('hidden', !state.crashed);
-      if (state.crashed) {
-        els.crashReason.textContent = state.crashReason || 'AIRFRAME IMPACT';
+      els.crashBanner.classList.toggle('hidden', !terminal);
+      if (terminal) {
+        if (els.crashTitle) {
+          els.crashTitle.textContent = state.sinking ? 'AIRCRAFT SINKING' : 'AIRCRAFT CRASHED';
+        }
+        els.crashReason.textContent = state.sinking
+          ? state.sinkReason || 'HARD WATER IMPACT'
+          : state.crashReason || 'AIRFRAME IMPACT';
       }
 
       // Virtual Yoke Dot (max 59px radius inside 140px ring)

@@ -133,13 +133,13 @@ function init() {
   }
 
   function computeCameraTargets() {
-    const { position, quaternion, crashed } = physics.state;
+    const { position, quaternion, crashed, sinking } = physics.state;
     const mode = CAMERA_MODES[cameraModeIndex];
 
-    if (crashed) {
-      // External crash-site view so explosions & debris are clearly visible from any camera
-      desiredCamPos.set(position.x + 12, position.y + 7.5, position.z + 15);
-      desiredCamLook.copy(position).add(new THREE.Vector3(0, 1.2, 0));
+    if (crashed || sinking) {
+      // External site view above water/terrain so explosions & sinking remain clearly visible
+      desiredCamPos.set(position.x + 12, Math.max(-1.2, position.y + 7.5), position.z + 15);
+      desiredCamLook.copy(position).add(new THREE.Vector3(0, 0.8, 0));
       return;
     }
 
@@ -212,6 +212,15 @@ function init() {
         aircraft.getWingWorldTransform(ev.side, wingPosTemp, wingQuatTemp);
         effects.spawnWingClip(ev.side, wingPosTemp, wingQuatTemp, state.velocity);
         cameraShake = Math.max(cameraShake, 0.35);
+      } else if (ev.type === 'tailClip') {
+        aircraft.getTailWorldTransform(ev.part, wingPosTemp, wingQuatTemp);
+        effects.spawnTailClip(ev.part, wingPosTemp, wingQuatTemp, state.velocity);
+        cameraShake = Math.max(cameraShake, 0.28);
+      } else if (ev.type === 'waterSplash') {
+        effects.spawnWaterSplash(ev.position, ev.velocity, ev.heavy);
+        if (ev.heavy) cameraShake = Math.max(cameraShake, 0.45);
+      } else if (ev.type === 'waterSpray') {
+        effects.spawnWaterSpray(ev.position, ev.velocity);
       } else if (ev.type === 'explode') {
         effects.spawnExplosion(ev.position, ev.velocity);
         cameraShake = 0.85;
@@ -228,7 +237,7 @@ function init() {
 
     // Smooth camera tracking (tight in cockpit, damped external in chase/wide)
     computeCameraTargets();
-    if (mode === 'COCKPIT' && !state.crashed) {
+    if (mode === 'COCKPIT' && !state.crashed && !state.sinking) {
       camPos.copy(desiredCamPos);
       camLook.copy(desiredCamLook);
       camera.up.set(0, 1, 0).applyQuaternion(state.quaternion);
