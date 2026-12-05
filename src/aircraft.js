@@ -402,26 +402,39 @@ export function createAircraft(type = 'cessna') {
   }
 
   if (isJet) {
-    // --- REDESIGNED SLEEK FIGHTER JET AIRFRAME ---
-    // Lower blended fuselage hull & dorsal avionics spine
-    const fuselageCore = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.62, 5.45), mats.interiorTrim);
-    fuselageCore.position.set(0, -0.14, 0.55);
+    // --- REDESIGNED SLEEK FIGHTER JET AIRFRAME (HOLLOW COCKPIT BAY) ---
+    // Lower blended fuselage belly & cockpit floor tub (stays below y = -0.05)
+    const fuselageCore = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.44, 5.45), mats.interiorTrim);
+    fuselageCore.position.set(0, -0.27, 0.55);
     fuselageCore.castShadow = true;
     fuselageCore.receiveShadow = true;
     root.add(fuselageCore);
 
-    const upperDeck = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.28, 4.9), mats.bodyPrimary);
-    upperDeck.position.set(0, 0.14, 0.72);
-    upperDeck.castShadow = true;
-    root.add(upperDeck);
+    // Aft upper deck (starts behind pilot seat at z = +0.20 so cockpit stays open)
+    const upperDeckAft = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.34, 3.0), mats.bodyPrimary);
+    upperDeckAft.position.set(0, 0.11, 1.7);
+    upperDeckAft.castShadow = true;
+    root.add(upperDeckAft);
 
-    const dorsalSpine = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.44, 3.6, 6), mats.bodyPrimary);
+    // Forward nose fairing (ahead of windshield at z = -1.42)
+    const noseFairing = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.32, 0.72), mats.bodyPrimary);
+    noseFairing.position.set(0, 0.08, -1.78);
+    noseFairing.castShadow = true;
+    root.add(noseFairing);
+
+    // Dorsal avionics spine behind cockpit (starts at z = +0.22)
+    const dorsalSpine = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.44, 3.1, 6), mats.bodyPrimary);
     dorsalSpine.rotation.x = Math.PI / 2;
-    dorsalSpine.position.set(0, 0.34, 1.55);
+    dorsalSpine.position.set(0, 0.34, 1.8);
     dorsalSpine.castShadow = true;
     root.add(dorsalSpine);
 
-    // Swept LERX (Leading-Edge Root Extensions) + angled side intakes
+    // Cockpit bulkhead behind pilot seat
+    const jetBulkhead = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.62, 0.12), mats.interiorTrim);
+    jetBulkhead.position.set(0, 0.18, 0.2);
+    root.add(jetBulkhead);
+
+    // Swept LERX (Leading-Edge Root Extensions) + angled side intakes + cockpit coaming walls
     for (const side of [-1, 1]) {
       const lerxPts =
         side === 1
@@ -451,8 +464,12 @@ export function createAircraft(type = 'cessna') {
       intakeLip.position.set(side * 0.72, 0.06, -1.58);
       root.add(intakeLip);
 
-      const canopyRail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.34, 2.25), mats.interiorTrim);
-      canopyRail.position.set(side * 0.49, 0.42, -0.78);
+      const cockpitWall = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, 1.75), mats.bodyPrimary);
+      cockpitWall.position.set(side * 0.52, 0.12, -0.66);
+      root.add(cockpitWall);
+
+      const canopyRail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 1.85), mats.interiorTrim);
+      canopyRail.position.set(side * 0.49, 0.31, -0.66);
       root.add(canopyRail);
     }
 
@@ -473,54 +490,65 @@ export function createAircraft(type = 'cessna') {
     pitot.position.set(0, -0.05, -4.95);
     root.add(pitot);
 
-    // Tapered fighter bubble canopy (clear from inside cockpit view)
-    const canopyDome = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.5, 2.15, 8), mats.glassMat);
+    // Open-ended half-cylinder bubble canopy (zero front/back opaque caps blocking cockpit view)
+    const canopyDome = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.44, 0.5, 1.95, 10, 1, true, -Math.PI / 2, Math.PI),
+      mats.glassMat
+    );
     canopyDome.rotation.x = Math.PI / 2;
-    canopyDome.scale.set(1.0, 1.0, 0.68);
-    canopyDome.position.set(0, 0.56, -0.78);
+    canopyDome.scale.set(1.0, 1.0, 0.92);
+    canopyDome.position.set(0, 0.34, -0.72);
     root.add(canopyDome);
 
-    const canopyBow = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.07, 0.1), mats.interiorTrim);
-    canopyBow.position.set(0, 0.62, -1.78);
+    const canopyBow = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.05, 0.08), mats.interiorTrim);
+    canopyBow.position.set(0, 0.68, -1.42);
     root.add(canopyBow);
 
-    // Cockpit dashboard + live PFD left panel + MFD + fighter stick
-    const dashBase = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.4, 0.4), mats.dashMat);
-    dashBase.position.set(0, 0.05, -1.28);
+    // Pilot ejection seat behind camera
+    const seatCushion = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.1, 0.44), mats.seatMat);
+    seatCushion.position.set(0, -0.02, -0.2);
+    const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.62, 0.1), mats.seatMat);
+    seatBack.position.set(0, 0.3, 0.04);
+    seatBack.rotation.x = -0.18;
+    root.add(seatCushion, seatBack);
+
+    // Cockpit dashboard + live PFD left panel + MFD + low fighter stick
+    const dashBase = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.38, 0.36), mats.dashMat);
+    dashBase.position.set(0, 0.1, -1.28);
     root.add(dashBase);
 
-    const glareShield = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.05, 0.44), mats.interiorTrim);
-    glareShield.position.set(0, 0.28, -1.27);
+    const glareShield = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.05, 0.42), mats.interiorTrim);
+    glareShield.position.set(0, 0.31, -1.26);
     root.add(glareShield);
 
-    const pfdFrame = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.03), mats.interiorTrim);
-    pfdFrame.position.set(-0.25, 0.13, -1.07);
+    const pfdFrame = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.26, 0.03), mats.interiorTrim);
+    pfdFrame.position.set(-0.23, 0.17, -1.08);
     root.add(pfdFrame);
 
-    const pfdScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.37, 0.225), screenPfdMat);
-    pfdScreen.position.set(-0.25, 0.13, -1.053);
+    const pfdScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.22), screenPfdMat);
+    pfdScreen.position.set(-0.23, 0.17, -1.063);
     root.add(pfdScreen);
 
-    const mfdFrame = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.03), mats.interiorTrim);
-    mfdFrame.position.set(0.25, 0.13, -1.07);
+    const mfdFrame = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.26, 0.03), mats.interiorTrim);
+    mfdFrame.position.set(0.23, 0.17, -1.08);
     root.add(mfdFrame);
 
     const mfdScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.22), screenMfdMat);
-    mfdScreen.position.set(0.25, 0.13, -1.053);
+    mfdScreen.position.set(0.23, 0.17, -1.063);
     root.add(mfdScreen);
 
     const yokeGroup = new THREE.Group();
-    yokeGroup.position.set(0, 0.02, -0.82);
-    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.36, 8), mats.darkMetal);
+    yokeGroup.position.set(0, -0.03, -0.82);
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.032, 0.26, 8), mats.darkMetal);
     const yokeWheel = new THREE.Group();
     yokeWheel.add(stick);
     yokeGroup.add(yokeWheel);
     root.add(yokeGroup);
 
     const throttleShaft = new THREE.Group();
-    throttleShaft.position.set(-0.38, -0.1, -0.95);
-    const tArm = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.16, 0.06), mats.darkMetal);
-    tArm.position.y = 0.08;
+    throttleShaft.position.set(-0.38, 0.02, -0.9);
+    const tArm = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, 0.06), mats.darkMetal);
+    tArm.position.y = 0.07;
     throttleShaft.add(tArm);
     root.add(throttleShaft);
 

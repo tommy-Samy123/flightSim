@@ -193,8 +193,8 @@ function init() {
     }
 
     if (mode === 'COCKPIT') {
-      const eyeY = 0.5;
-      const eyeZ = selectedAircraftType === 'jet' ? -0.35 : -0.26;
+      const eyeY = selectedAircraftType === 'jet' ? 0.56 : 0.5;
+      const eyeZ = selectedAircraftType === 'jet' ? -0.34 : -0.26;
       const cosP = Math.cos(cockpitPitch);
       const lookX = Math.sin(cockpitYaw) * cosP * 30;
       const lookY = eyeY + Math.sin(cockpitPitch) * 30;

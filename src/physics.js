@@ -533,7 +533,7 @@ export function createFlightPhysics(initialType = 'cessna') {
       if (position.y <= contactThresholdY) {
         const wasFlyingAboveWater = !state.onWater;
         const impactSpeed = -velocity.y;
-        const maxSafeWaterSpeed = gearDeployed ? spec.waterSafeGearDownMps : spec.waterSafeGearUpMps;
+        const maxSafeWaterSpeed = spec.waterSafeGearUpMps;
         euler.setFromQuaternion(quaternion, 'YXZ');
 
         if (
@@ -546,9 +546,7 @@ export function createFlightPhysics(initialType = 'cessna') {
           const reason =
             up.y < spec.waterSafeUpY
               ? 'UNLEVEL WATER IMPACT'
-              : gearDeployed && impactSpeed > spec.waterSafeGearDownMps
-                ? `GEAR CAUGHT WATER (-${fpm} FPM)`
-                : `HARD WATER IMPACT (-${fpm} FPM)`;
+              : `HARD WATER IMPACT (-${fpm} FPM)`;
           triggerSinking(reason);
           return;
         }
