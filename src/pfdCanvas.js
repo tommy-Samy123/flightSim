@@ -325,15 +325,19 @@ export function createJetHudDisplay() {
   function render(state) {
     ctx.clearRect(0, 0, HW, HH);
 
-    // Subtle HUD glass tint & border
-    ctx.fillStyle = 'rgba(16, 185, 129, 0.08)';
+    // Smoked emerald HUD glass tint & border for high daylight contrast
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(6, 36, 26, 0.42)';
     ctx.fillRect(0, 0, HW, HH);
-    ctx.strokeStyle = 'rgba(74, 222, 128, 0.35)';
+    ctx.strokeStyle = 'rgba(74, 222, 128, 0.55)';
     ctx.lineWidth = 2;
     ctx.strokeRect(2, 2, HW - 4, HH - 4);
 
     const hudGreen = '#4ade80';
-    const hudBright = '#bbf7d0';
+    const hudBright = '#dcfce7';
+    ctx.shadowColor = 'rgba(0, 18, 10, 0.85)';
+    ctx.shadowBlur = 3;
     ctx.strokeStyle = hudGreen;
     ctx.fillStyle = hudGreen;
 
