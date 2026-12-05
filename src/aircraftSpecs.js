@@ -27,6 +27,7 @@ export const AIRCRAFT_SPECS = {
     rollRateMax: 0.88,
     yawRateMax: 0.36,
     steerRateMax: 0.56,
+    weathercockGain: 1.1,
     rateResponsiveness: 7.5,
     maxHudPitchDeg: 30,
     gearHeight: 1.28,
@@ -98,6 +99,7 @@ export const AIRCRAFT_SPECS = {
     rollRateMax: 0.82,
     yawRateMax: 0.38,
     steerRateMax: 0.56,
+    weathercockGain: 1.1,
     rateResponsiveness: 7.0,
     maxHudPitchDeg: 30,
     gearHeight: 1.66, // Amphibious wheels extend below fixed pontoons
@@ -174,6 +176,8 @@ export const AIRCRAFT_SPECS = {
     rollRateMax: 2.55,      // Fast crisp aileron rolls (~146 deg/s)
     yawRateMax: 0.68,
     steerRateMax: 0.72,
+    turnGCap: 10.5,         // Fly-by-wire 10.5G turn limiter prevents 45° sideways stall skids
+    weathercockGain: 2.4,   // Strong directional tail stability locks nose into quick turns
     rateResponsiveness: 14.0,
     maxHudPitchDeg: 80,
     gearHeight: 1.24,

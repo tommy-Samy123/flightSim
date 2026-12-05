@@ -302,3 +302,175 @@ export function createCockpitPfdDisplay() {
 
   return { texture, render };
 }
+
+/**
+ * Transparent green fighter-jet glass HUD combiner display (sits atop the glare shield).
+ */
+export function createJetHudDisplay() {
+  const HW = 384;
+  const HH = 336;
+  const HCX = HW * 0.5;
+  const HCY = HH * 0.5 + 8;
+  const HUD_PX_PER_DEG = 2.8;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = HW;
+  canvas.height = HH;
+  const ctx = canvas.getContext('2d');
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+
+  function render(state) {
+    ctx.clearRect(0, 0, HW, HH);
+
+    // Subtle HUD glass tint & border
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.08)';
+    ctx.fillRect(0, 0, HW, HH);
+    ctx.strokeStyle = 'rgba(74, 222, 128, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(2, 2, HW - 4, HH - 4);
+
+    const hudGreen = '#4ade80';
+    const hudBright = '#bbf7d0';
+    ctx.strokeStyle = hudGreen;
+    ctx.fillStyle = hudGreen;
+
+    // Top Heading Box
+    ctx.lineWidth = 1.8;
+    ctx.strokeRect(HCX - 38, 12, 76, 26);
+    ctx.font = '700 15px Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = hudBright;
+    ctx.fillText(`${String(state.headingDeg).padStart(3, '0')}°`, HCX, 25);
+
+    // Clipped center pitch ladder (±80°)
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(74, 46, HW - 148, HH - 90);
+    ctx.clip();
+
+    ctx.save();
+    ctx.translate(HCX, HCY);
+    ctx.rotate((state.rollDeg * Math.PI) / 180);
+    const maxPitch = state.maxHudPitchDeg || 80;
+    const maxShift = maxPitch * HUD_PX_PER_DEG + 20;
+    const pitchShift = Math.max(-maxShift, Math.min(maxShift, state.pitchDeg * HUD_PX_PER_DEG));
+    ctx.translate(0, pitchShift);
+
+    // Horizon line (gapped in center for boresight)
+    ctx.strokeStyle = hudGreen;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-110, 0);
+    ctx.lineTo(-22, 0);
+    ctx.moveTo(22, 0);
+    ctx.lineTo(110, 0);
+    ctx.stroke();
+
+    ctx.font = '700 11px Consolas, monospace';
+    ctx.fillStyle = hudGreen;
+    for (let deg = -maxPitch; deg <= maxPitch; deg += 5) {
+      if (deg === 0) continue;
+      const y = -deg * HUD_PX_PER_DEG;
+      const isMajor = deg % 10 === 0;
+      const innerGap = isMajor ? 22 : 16;
+      const outer = isMajor ? 48 : 28;
+
+      ctx.lineWidth = isMajor ? 1.8 : 1.1;
+      if (deg < 0) ctx.setLineDash([4, 3]);
+      else ctx.setLineDash([]);
+
+      ctx.beginPath();
+      ctx.moveTo(-outer, y);
+      ctx.lineTo(-innerGap, y);
+      ctx.moveTo(innerGap, y);
+      ctx.lineTo(outer, y);
+      ctx.stroke();
+
+      if (isMajor) {
+        ctx.setLineDash([]);
+        const lbl = deg > 0 ? `+${deg}` : String(deg);
+        ctx.textAlign = 'right';
+        ctx.fillText(lbl, -outer - 4, y);
+        ctx.textAlign = 'left';
+        ctx.fillText(lbl, outer + 4, y);
+      }
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // Fixed boresight W symbol
+    ctx.strokeStyle = hudBright;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(HCX - 18, HCY);
+    ctx.lineTo(HCX - 9, HCY);
+    ctx.lineTo(HCX - 4, HCY + 6);
+    ctx.lineTo(HCX, HCY);
+    ctx.lineTo(HCX + 4, HCY + 6);
+    ctx.lineTo(HCX + 9, HCY);
+    ctx.lineTo(HCX + 18, HCY);
+    ctx.stroke();
+
+    // Flight-path / velocity vector marker (shifts by AoA & sideslip)
+    const fpmX = Math.max(-70, Math.min(70, (state.sideslipDeg || 0) * HUD_PX_PER_DEG));
+    const fpmY = Math.max(-70, Math.min(70, (state.aoaDeg || 0) * HUD_PX_PER_DEG));
+    ctx.strokeStyle = hudGreen;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(HCX + fpmX, HCY + fpmY, 7, 0, Math.PI * 2);
+    ctx.moveTo(HCX + fpmX - 14, HCY + fpmY);
+    ctx.lineTo(HCX + fpmX - 7, HCY + fpmY);
+    ctx.moveTo(HCX + fpmX + 7, HCY + fpmY);
+    ctx.lineTo(HCX + fpmX + 14, HCY + fpmY);
+    ctx.moveTo(HCX + fpmX, HCY + fpmY - 7);
+    ctx.lineTo(HCX + fpmX, HCY + fpmY - 12);
+    ctx.stroke();
+
+    ctx.restore();
+
+    // Left Airspeed Box (KTS)
+    ctx.strokeStyle = hudGreen;
+    ctx.lineWidth = 1.8;
+    ctx.strokeRect(10, HCY - 22, 62, 38);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = hudBright;
+    ctx.font = '700 18px Consolas, monospace';
+    ctx.fillText(String(state.airspeedKnots), 41, HCY - 5);
+    ctx.fillStyle = hudGreen;
+    ctx.font = '700 9px Consolas, monospace';
+    ctx.fillText('KTS', 41, HCY + 10);
+
+    // Right Altitude & V/S Box
+    ctx.strokeRect(HW - 74, HCY - 22, 64, 38);
+    ctx.fillStyle = hudBright;
+    ctx.font = '700 17px Consolas, monospace';
+    ctx.fillText(String(state.altitudeFeet), HW - 42, HCY - 5);
+    ctx.fillStyle = hudGreen;
+    ctx.font = '700 9px Consolas, monospace';
+    ctx.fillText('FT', HW - 42, HCY + 10);
+
+    const vsSign = state.verticalSpeedFpm > 0 ? '+' : '';
+    ctx.textAlign = 'right';
+    ctx.font = '700 11px Consolas, monospace';
+    ctx.fillText(`${vsSign}${state.verticalSpeedFpm}`, HW - 12, HCY + 32);
+
+    // Left G-load & Thrust, Right Gear/Flaps
+    ctx.textAlign = 'left';
+    ctx.font = '700 11px Consolas, monospace';
+    const gTxt = typeof state.gLoad === 'number' ? state.gLoad.toFixed(1) : '1.0';
+    ctx.fillText(`${gTxt}G`, 12, 26);
+    ctx.fillText(`THR ${Math.round(state.throttle * 100)}%`, 12, HH - 18);
+
+    ctx.textAlign = 'right';
+    ctx.fillText(`FLP ${state.targetFlapAngle}°`, HW - 12, 26);
+    ctx.fillText(state.gearDown ? 'GEAR DN' : 'GEAR UP', HW - 12, HH - 18);
+
+    texture.needsUpdate = true;
+  }
+
+  return { texture, render };
+}

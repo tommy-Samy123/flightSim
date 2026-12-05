@@ -89,6 +89,9 @@ export function createFlightPhysics(initialType = 'cessna') {
     headingDeg: 360,
     pitchDeg: 0,
     rollDeg: 0,
+    aoaDeg: 0,
+    sideslipDeg: 0,
+    gLoad: 1.0,
     pitchInput: 0,
     rollInput: 0,
     rudderInput: 0,
@@ -184,6 +187,9 @@ export function createFlightPhysics(initialType = 'cessna') {
     state.headingDeg = 360;
     state.pitchDeg = 0;
     state.rollDeg = 0;
+    state.aoaDeg = 0;
+    state.sideslipDeg = 0;
+    state.gLoad = 1.0;
   }
 
   reset();
@@ -388,6 +394,15 @@ export function createFlightPhysics(initialType = 'cessna') {
       quaternion.setFromEuler(euler);
     } else {
       const airAuthority = Math.min(1.0, Math.max(0.06, (forwardSpeed - 3.5) / 30));
+      const vRightPre = velocity.dot(right);
+      const beta = forwardSpeed > 6 ? Math.atan2(vRightPre, forwardSpeed) : 0;
+
+      // G-aware pitch limit at high speeds prevents overshooting into sideways stall skids
+      let effectivePitchMax = spec.pitchRateMax;
+      if (spec.turnGCap && forwardSpeed > 45) {
+        const maxTurnOmega = (spec.turnGCap * gravity) / forwardSpeed;
+        effectivePitchMax = Math.min(spec.pitchRateMax, Math.max(0.24, maxTurnOmega));
+      }
 
       let wingClipRollBias = 0;
       if (state.leftWingClipped && !state.rightWingClipped) {
@@ -405,9 +420,10 @@ export function createFlightPhysics(initialType = 'cessna') {
         dihedralRoll = euler.z * 0.14 * airAuthority;
       }
 
-      const targetPitch = input.pitch * spec.pitchRateMax * airAuthority * tailPitchScale + tailPitchBias;
+      const weathercockYaw = -beta * (spec.weathercockGain ?? 1.1) * airAuthority * vTailScale;
+      const targetPitch = input.pitch * effectivePitchMax * airAuthority * tailPitchScale + tailPitchBias;
       const targetRoll = input.roll * spec.rollRateMax * airAuthority + wingClipRollBias + dihedralRoll;
-      const targetYaw = input.rudder * spec.yawRateMax * airAuthority * vTailScale;
+      const targetYaw = input.rudder * spec.yawRateMax * airAuthority * vTailScale + weathercockYaw;
 
       bodyPitchRate += (targetPitch - bodyPitchRate) * rateResponse;
       bodyRollRate += (targetRoll - bodyRollRate) * rateResponse;
@@ -513,8 +529,13 @@ export function createFlightPhysics(initialType = 'cessna') {
     }
 
     const keelScale = state.vTailClipped ? 0.32 : 1.0;
-    force.addScaledVector(right, -vRight * (state.onGear ? 3400 : 1200 * keelScale));
+    const airborneKeel = spec.mass * (0.55 + 0.016 * airForwardSpeed) * keelScale;
+    force.addScaledVector(right, -vRight * (state.onGear ? 3400 : airborneKeel));
     force.addScaledVector(up, -vUp * 110);
+
+    state.aoaDeg = THREE.MathUtils.radToDeg(aoa);
+    state.sideslipDeg = airForwardSpeed > 3 ? THREE.MathUtils.radToDeg(Math.atan2(vRight, airForwardSpeed)) : 0;
+    state.gLoad = state.onGear ? 1.0 : Math.max(-6, Math.min(14, liftMag / (spec.mass * gravity)));
 
     // 4. Water Landing & Buoyancy vs. Land Gear Suspension
     const massRatio = spec.mass / 1050;

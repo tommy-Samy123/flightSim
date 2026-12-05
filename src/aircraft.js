@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createCockpitPfdDisplay } from './pfdCanvas.js';
+import { createCockpitPfdDisplay, createJetHudDisplay } from './pfdCanvas.js';
 
 export const AIRCRAFT_GEAR_HEIGHT = 1.28; // Default trainer gear height
 
@@ -473,36 +473,33 @@ export function createAircraft(type = 'cessna') {
       root.add(canopyRail);
     }
 
-    // Sharp needle nose radome + pitot probe
-    const noseCone = new THREE.Mesh(new THREE.ConeGeometry(0.56, 2.95, 8), mats.bodyPrimary);
+    // Sharp needle nose radome + pitot probe (sloped cleanly below pilot eye level)
+    const noseCone = new THREE.Mesh(new THREE.ConeGeometry(0.46, 2.95, 8), mats.bodyPrimary);
     noseCone.rotation.x = -Math.PI / 2;
-    noseCone.position.set(0, -0.05, -3.15);
+    noseCone.scale.set(1.0, 1.0, 0.72);
+    noseCone.position.set(0, -0.14, -3.15);
     noseCone.castShadow = true;
     root.add(noseCone);
 
-    const radomeTip = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.1, 8), mats.darkMetal);
+    const radomeTip = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.1, 8), mats.darkMetal);
     radomeTip.rotation.x = -Math.PI / 2;
-    radomeTip.position.set(0, -0.05, -4.18);
+    radomeTip.position.set(0, -0.14, -4.18);
     root.add(radomeTip);
 
     const pitot = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.025, 0.65, 6), mats.darkMetal);
     pitot.rotation.x = Math.PI / 2;
-    pitot.position.set(0, -0.05, -4.95);
+    pitot.position.set(0, -0.14, -4.95);
     root.add(pitot);
 
-    // Open-ended half-cylinder bubble canopy (zero front/back opaque caps blocking cockpit view)
+    // Open-ended half-cylinder bubble canopy (clear forward sightline through HUD)
     const canopyDome = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.44, 0.5, 1.95, 10, 1, true, -Math.PI / 2, Math.PI),
+      new THREE.CylinderGeometry(0.45, 0.5, 1.95, 10, 1, true, -Math.PI / 2, Math.PI),
       mats.glassMat
     );
     canopyDome.rotation.x = Math.PI / 2;
-    canopyDome.scale.set(1.0, 1.0, 0.92);
-    canopyDome.position.set(0, 0.34, -0.72);
+    canopyDome.scale.set(1.0, 1.0, 0.94);
+    canopyDome.position.set(0, 0.36, -0.72);
     root.add(canopyDome);
-
-    const canopyBow = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.05, 0.08), mats.interiorTrim);
-    canopyBow.position.set(0, 0.68, -1.42);
-    root.add(canopyBow);
 
     // Pilot ejection seat behind camera
     const seatCushion = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.1, 0.44), mats.seatMat);
@@ -512,30 +509,56 @@ export function createAircraft(type = 'cessna') {
     seatBack.rotation.x = -0.18;
     root.add(seatCushion, seatBack);
 
-    // Cockpit dashboard + live PFD left panel + MFD + low fighter stick
-    const dashBase = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.38, 0.36), mats.dashMat);
-    dashBase.position.set(0, 0.1, -1.28);
+    // Cockpit dashboard + live PFD left panel + MFD + Fighter Glass HUD Combiner
+    const dashBase = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.36, 0.36), mats.dashMat);
+    dashBase.position.set(0, 0.12, -1.28);
     root.add(dashBase);
 
-    const glareShield = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.05, 0.42), mats.interiorTrim);
-    glareShield.position.set(0, 0.31, -1.26);
+    const glareShield = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.045, 0.38), mats.interiorTrim);
+    glareShield.position.set(0, 0.32, -1.27);
     root.add(glareShield);
 
+    // Angled instrument console group so PFD/MFD face pilot cleanly
+    const consoleGroup = new THREE.Group();
+    consoleGroup.position.set(0, 0.21, -1.04);
+    consoleGroup.rotation.x = -0.18;
+    root.add(consoleGroup);
+
     const pfdFrame = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.26, 0.03), mats.interiorTrim);
-    pfdFrame.position.set(-0.23, 0.17, -1.08);
-    root.add(pfdFrame);
+    pfdFrame.position.set(-0.23, 0, 0);
+    consoleGroup.add(pfdFrame);
 
     const pfdScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.22), screenPfdMat);
-    pfdScreen.position.set(-0.23, 0.17, -1.063);
-    root.add(pfdScreen);
+    pfdScreen.position.set(-0.23, 0, 0.017);
+    consoleGroup.add(pfdScreen);
 
     const mfdFrame = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.26, 0.03), mats.interiorTrim);
-    mfdFrame.position.set(0.23, 0.17, -1.08);
-    root.add(mfdFrame);
+    mfdFrame.position.set(0.23, 0, 0);
+    consoleGroup.add(mfdFrame);
 
     const mfdScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.22), screenMfdMat);
-    mfdScreen.position.set(0.23, 0.17, -1.063);
-    root.add(mfdScreen);
+    mfdScreen.position.set(0.23, 0, 0.017);
+    consoleGroup.add(mfdScreen);
+
+    // Transparent green fighter HUD combiner perched atop the glare shield
+    const jetHudDisplay = createJetHudDisplay();
+    const hudGlassMat = new THREE.MeshBasicMaterial({
+      map: jetHudDisplay.texture,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const hudGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.28), hudGlassMat);
+    hudGlass.position.set(0, 0.48, -1.16);
+    hudGlass.rotation.x = -0.06;
+    root.add(hudGlass);
+
+    for (const side of [-1, 1]) {
+      const hudStrut = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.28, 0.02), mats.darkMetal);
+      hudStrut.position.set(side * 0.165, 0.46, -1.16);
+      hudStrut.rotation.x = -0.06;
+      root.add(hudStrut);
+    }
 
     const yokeGroup = new THREE.Group();
     yokeGroup.position.set(0, -0.03, -0.82);
@@ -722,6 +745,7 @@ export function createAircraft(type = 'cessna') {
         vTailAsm.beaconMat.emissiveIntensity = strobe;
 
         pfdDisplay.render(state);
+        jetHudDisplay.render(state);
       },
     };
   }
