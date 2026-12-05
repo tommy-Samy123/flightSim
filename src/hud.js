@@ -1,3 +1,63 @@
+const PITCH_PX_PER_DEG = 1.15;
+const LADDER_ANGLES = [30, 25, 20, 15, 10, 5, -5, -10, -15, -20, -25, -30];
+const BANK_ANGLES = [-30, -25, -20, -15, -10, -5, 0, 5, 10, 15, 20, 25, 30];
+
+function buildPitchLadder(container) {
+  if (!container) return;
+  container.replaceChildren();
+
+  for (const deg of LADDER_ANGLES) {
+    const isMajor = deg % 10 === 0;
+    const rung = document.createElement('div');
+    rung.className = `pitch-rung ${isMajor ? 'major' : 'minor'}`;
+    rung.style.top = `calc(50% - ${(deg * PITCH_PX_PER_DEG).toFixed(1)}px)`;
+
+    const labelText = deg > 0 ? `+${deg}` : String(deg);
+    const leftLabel = document.createElement('span');
+    leftLabel.textContent = labelText;
+    const bar = document.createElement('div');
+    bar.className = 'rung-bar';
+    const rightLabel = document.createElement('span');
+    rightLabel.textContent = labelText;
+
+    rung.append(leftLabel, bar, rightLabel);
+    container.appendChild(rung);
+  }
+}
+
+function buildBankScale(svgGroup) {
+  if (!svgGroup) return;
+  const ns = 'http://www.w3.org/2000/svg';
+  svgGroup.replaceChildren();
+  const cx = 68;
+  const cy = 68;
+  const rInnerBase = 51;
+
+  for (const deg of BANK_ANGLES) {
+    const isMajor = deg % 10 === 0;
+    const rad = ((deg - 90) * Math.PI) / 180;
+    const rOuter = deg === 0 ? rInnerBase + 6.5 : isMajor ? rInnerBase + 5.5 : rInnerBase + 3.5;
+
+    const line = document.createElementNS(ns, 'line');
+    line.setAttribute('x1', (cx + Math.cos(rad) * rInnerBase).toFixed(2));
+    line.setAttribute('y1', (cy + Math.sin(rad) * rInnerBase).toFixed(2));
+    line.setAttribute('x2', (cx + Math.cos(rad) * rOuter).toFixed(2));
+    line.setAttribute('y2', (cy + Math.sin(rad) * rOuter).toFixed(2));
+    line.setAttribute('stroke-width', isMajor ? '1.4' : '0.9');
+    svgGroup.appendChild(line);
+
+    if (isMajor && deg !== 0) {
+      const rText = rOuter + 5.5;
+      const text = document.createElementNS(ns, 'text');
+      text.setAttribute('class', 'bank-tick-label');
+      text.setAttribute('x', (cx + Math.cos(rad) * rText).toFixed(2));
+      text.setAttribute('y', (cy + Math.sin(rad) * rText + 2.0).toFixed(2));
+      text.textContent = String(Math.abs(deg));
+      svgGroup.appendChild(text);
+    }
+  }
+}
+
 export function createHud({
   onCameraClick,
   onResetCamClick,
@@ -11,8 +71,13 @@ export function createHud({
     annStall: document.getElementById('ann-stall'),
     annGear: document.getElementById('ann-gear'),
     annBounce: document.getElementById('ann-bounce'),
+    annWing: document.getElementById('ann-wing'),
     annGearLock: document.getElementById('ann-gear-lock'),
     annBrakes: document.getElementById('ann-brakes'),
+    annCrash: document.getElementById('ann-crash'),
+    crashBanner: document.getElementById('crash-banner'),
+    crashReason: document.getElementById('crash-reason'),
+    btnCrashReset: document.getElementById('btn-crash-reset'),
     valIas: document.getElementById('val-ias'),
     valAlt: document.getElementById('val-alt'),
     valVs: document.getElementById('val-vs'),
@@ -27,6 +92,10 @@ export function createHud({
     yokeOverlay: document.getElementById('yoke-overlay'),
     yokeDot: document.getElementById('yoke-dot'),
     horizonBall: document.getElementById('horizon-ball'),
+    pitchLadder: document.getElementById('pitch-ladder'),
+    bankTicks: document.getElementById('bank-ticks'),
+    bankPointer: document.getElementById('bank-pointer'),
+    valAttitude: document.getElementById('val-attitude'),
     btnCamera: document.getElementById('btn-camera'),
     btnResetCam: document.getElementById('btn-reset-cam'),
     btnMouseMode: document.getElementById('btn-mouse-mode'),
@@ -37,6 +106,9 @@ export function createHud({
     controlsPanel: document.getElementById('controls-panel'),
   };
 
+  buildPitchLadder(els.pitchLadder);
+  buildBankScale(els.bankTicks);
+
   function toggleHelp() {
     els.controlsPanel.classList.toggle('hidden');
   }
@@ -46,6 +118,7 @@ export function createHud({
   els.btnMouseMode.addEventListener('click', () => onMouseModeClick?.());
   els.btnInvertY.addEventListener('click', () => onInvertYClick?.());
   els.btnReset.addEventListener('click', () => onResetClick?.());
+  els.btnCrashReset.addEventListener('click', () => onResetClick?.());
   els.btnHelp.addEventListener('click', toggleHelp);
   els.btnCloseHelp.addEventListener('click', () => els.controlsPanel.classList.add('hidden'));
 
@@ -103,8 +176,8 @@ export function createHud({
       }
 
       // Annunciators
-      if (state.invertedOnGround) {
-        els.annFlightMode.textContent = 'INVERTED';
+      if (state.crashed) {
+        els.annFlightMode.textContent = 'DESTROYED';
         els.annFlightMode.classList.remove('airborne');
       } else if (state.onGround) {
         els.annFlightMode.textContent = state.onPaved ? 'ON RUNWAY' : 'ON TERRAIN';
@@ -114,24 +187,53 @@ export function createHud({
         els.annFlightMode.classList.add('airborne');
       }
 
-      els.annStall.classList.toggle('hidden', !state.stalling);
-      const gearWarning = !state.gearDown && !state.onGround && state.aglFeet < 180;
+      els.annStall.classList.toggle('hidden', !state.stalling || state.crashed);
+      const gearWarning = !state.crashed && !state.gearDown && !state.onGround && state.aglFeet < 180;
       els.annGear.classList.toggle('hidden', !gearWarning);
-      els.annBounce.classList.toggle('hidden', state.bounceTimer <= 0);
-      if (state.bounceTimer > 0) {
-        els.annBounce.textContent = `${state.bounceLabel} · -${state.lastBounceFpm} FPM`;
+      els.annBounce.classList.toggle('hidden', state.bounceTimer <= 0 || state.crashed);
+      if (state.bounceTimer > 0 && !state.crashed) {
+        els.annBounce.textContent = state.bounceLabel.includes('WING')
+          ? state.bounceLabel
+          : `${state.bounceLabel} · -${state.lastBounceFpm} FPM`;
       }
-      els.annGearLock.classList.toggle('hidden', state.gearBlockedTimer <= 0);
-      els.annBrakes.classList.toggle('hidden', !(state.brakes && state.onGround));
 
-      // Virtual Yoke Dot (max 34px radius inside 84px bottom ring)
-      const yokeX = state.rollInput * 34;
-      const yokeY = state.pitchInput * 34;
+      const anyWingClipped = state.leftWingClipped || state.rightWingClipped;
+      els.annWing.classList.toggle('hidden', !anyWingClipped || state.crashed);
+      if (anyWingClipped) {
+        if (state.leftWingClipped && state.rightWingClipped) {
+          els.annWing.textContent = 'BOTH WINGS CLIPPED';
+        } else {
+          els.annWing.textContent = state.leftWingClipped ? 'L WING CLIPPED' : 'R WING CLIPPED';
+        }
+      }
+
+      els.annGearLock.classList.toggle('hidden', state.gearBlockedTimer <= 0 || state.crashed);
+      els.annBrakes.classList.toggle('hidden', !(state.brakes && state.onGround) || state.crashed);
+      els.annCrash.classList.toggle('hidden', !state.crashed);
+
+      els.crashBanner.classList.toggle('hidden', !state.crashed);
+      if (state.crashed) {
+        els.crashReason.textContent = state.crashReason || 'AIRFRAME IMPACT';
+      }
+
+      // Virtual Yoke Dot (max 58px radius inside 136px ring)
+      const yokeX = state.rollInput * 58;
+      const yokeY = state.pitchInput * 58;
       els.yokeDot.style.transform = `translate(${yokeX.toFixed(1)}px, ${yokeY.toFixed(1)}px)`;
 
-      // Artificial Horizon attitude indicator
-      const pitchShift = Math.max(-24, Math.min(24, state.pitchDeg * 0.72));
+      // Calibrated Artificial Horizon (5° to 30° increments in pitch & roll)
+      const pitchShift = Math.max(-50, Math.min(50, state.pitchDeg * PITCH_PX_PER_DEG));
       els.horizonBall.style.transform = `rotate(${state.rollDeg.toFixed(1)}deg) translateY(${pitchShift.toFixed(1)}px)`;
+
+      if (els.bankPointer) {
+        els.bankPointer.setAttribute('transform', `rotate(${state.rollDeg.toFixed(1)} 68 68)`);
+      }
+
+      const pRound = Math.round(state.pitchDeg);
+      const rRound = Math.round(-state.rollDeg); // positive = right bank
+      const pSign = pRound > 0 ? '+' : '';
+      const rDir = rRound > 0 ? 'R' : rRound < 0 ? 'L' : '';
+      els.valAttitude.textContent = `P ${pSign}${pRound}° · B ${rDir}${Math.abs(rRound)}°`;
     },
   };
 }

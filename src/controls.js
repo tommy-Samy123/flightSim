@@ -23,18 +23,25 @@ export function createControls({
   let pitch = 0;
   let rudder = 0;
 
-  function applyDeadzone(value, deadzone = 0.045) {
+  function applyDeadzone(value, deadzone = 0.055) {
     const abs = Math.abs(value);
     if (abs <= deadzone) return 0;
     const scaled = (abs - deadzone) / (1 - deadzone);
     return Math.sign(value) * scaled;
   }
 
+  // Non-linear response curve: fine precision near center, full throw at edges
+  function applyResponseCurve(value, expo = 0.58) {
+    const abs = Math.abs(value);
+    const curved = (1 - expo) * abs + expo * abs * abs * 1.15;
+    return Math.sign(value) * Math.min(1, curved);
+  }
+
   function handleMouseMove(e) {
     const pitchSign = invertPitch ? -1 : 1;
 
     if (pointerLocked) {
-      const sensitivity = 0.0022;
+      const sensitivity = 0.00105;
       targetRoll = Math.max(-1, Math.min(1, targetRoll + e.movementX * sensitivity));
       targetPitch = Math.max(-1, Math.min(1, targetPitch + e.movementY * sensitivity * pitchSign));
       return;
@@ -42,8 +49,8 @@ export function createControls({
 
     const halfW = window.innerWidth * 0.5;
     const halfH = window.innerHeight * 0.5;
-    const nx = (e.clientX - halfW) / (halfW * 0.65);
-    const ny = (e.clientY - halfH) / (halfH * 0.65);
+    const nx = (e.clientX - halfW) / (halfW * 0.85);
+    const ny = (e.clientY - halfH) / (halfH * 0.85);
 
     const clampedX = Math.max(-1, Math.min(1, nx));
     const clampedY = Math.max(-1, Math.min(1, ny));
@@ -139,16 +146,18 @@ export function createControls({
 
   return {
     update(dt) {
-      // Smooth yoke response
-      const stickLerp = 1 - Math.exp(-12 * dt);
-      roll += (targetRoll - roll) * stickLerp;
-      pitch += (targetPitch - pitch) * stickLerp;
+      // Smooth yoke response with non-linear precision curve near center
+      const stickLerp = 1 - Math.exp(-9.0 * dt);
+      const curvedRoll = applyResponseCurve(targetRoll);
+      const curvedPitch = applyResponseCurve(targetPitch);
+      roll += (curvedRoll - roll) * stickLerp;
+      pitch += (curvedPitch - pitch) * stickLerp;
 
       // Rudder: A = left (+1), D = right (-1)
       const left = keys.has('KeyA') ? 1 : 0;
       const right = keys.has('KeyD') ? 1 : 0;
       const targetRudder = left - right;
-      const rudderLerp = 1 - Math.exp(-10 * dt);
+      const rudderLerp = 1 - Math.exp(-6.5 * dt);
       rudder += (targetRudder - rudder) * rudderLerp;
 
       return {

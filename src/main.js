@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createAircraft } from './aircraft.js';
 import { createControls } from './controls.js';
+import { createEffectsManager } from './effects.js';
 import { createHud } from './hud.js';
 import { createFlightPhysics } from './physics.js';
 import { createWorld } from './world.js';
@@ -42,12 +43,13 @@ function init() {
   scene.add(sunLight);
   scene.add(sunLight.target);
 
-  // World, Aircraft, Physics
+  // World, Aircraft, Physics, Effects
   const world = createWorld(scene);
   const aircraft = createAircraft();
   scene.add(aircraft.mesh);
 
   const physics = createFlightPhysics();
+  const effects = createEffectsManager(scene);
 
   let cameraModeIndex = 0;
   const DEFAULT_WIDE_YAW = 0.34;
@@ -57,12 +59,15 @@ function init() {
   let widePitch = DEFAULT_WIDE_PITCH;
   let cockpitYaw = 0;
   let cockpitPitch = 0;
+  let cameraShake = 0;
 
   const camPos = new THREE.Vector3();
   const camLook = new THREE.Vector3();
   const desiredCamPos = new THREE.Vector3();
   const desiredCamLook = new THREE.Vector3();
   const sunOffset = new THREE.Vector3(220, 320, 140);
+  const wingPosTemp = new THREE.Vector3();
+  const wingQuatTemp = new THREE.Quaternion();
 
   function resetWideCamera() {
     wideYaw = DEFAULT_WIDE_YAW;
@@ -83,6 +88,19 @@ function init() {
     }
   }
 
+  function resetSimulation() {
+    controls.resetStick();
+    resetWideCamera();
+    resetCockpitCamera();
+    cameraShake = 0;
+    effects.clear();
+    physics.reset();
+    aircraft.mesh.position.copy(physics.state.position);
+    aircraft.mesh.quaternion.copy(physics.state.quaternion);
+    aircraft.updateVisuals(physics.state, 0, 0);
+    snapCamera();
+  }
+
   const hud = createHud({
     onCameraClick: cycleCamera,
     onResetCamClick: resetActiveCameraView,
@@ -91,13 +109,7 @@ function init() {
       const inverted = controls.toggleInvertPitch();
       hud.setInvertYLabel(inverted);
     },
-    onResetClick: () => {
-      controls.resetStick();
-      resetWideCamera();
-      resetCockpitCamera();
-      physics.reset();
-      snapCamera();
-    },
+    onResetClick: resetSimulation,
   });
 
   const controls = createControls({
@@ -107,12 +119,7 @@ function init() {
     onToggleGear: () => physics.toggleGear(),
     onCycleCamera: cycleCamera,
     onResetWideCamera: resetActiveCameraView,
-    onReset: () => {
-      resetWideCamera();
-      resetCockpitCamera();
-      physics.reset();
-      snapCamera();
-    },
+    onReset: resetSimulation,
     onToggleHelp: () => hud.toggleHelp(),
     onPointerLockChange: (locked) => hud.setMouseModeLabel(locked),
   });
@@ -125,8 +132,15 @@ function init() {
   }
 
   function computeCameraTargets() {
-    const { position, quaternion } = physics.state;
+    const { position, quaternion, crashed } = physics.state;
     const mode = CAMERA_MODES[cameraModeIndex];
+
+    if (crashed) {
+      // External crash-site view so explosions & debris are clearly visible from any camera
+      desiredCamPos.set(position.x + 12, position.y + 7.5, position.z + 15);
+      desiredCamLook.copy(position).add(new THREE.Vector3(0, 1.2, 0));
+      return;
+    }
 
     if (mode === 'COCKPIT') {
       const eyeY = 0.54;
@@ -190,8 +204,21 @@ function init() {
     const { state } = physics;
     aircraft.mesh.position.copy(state.position);
     aircraft.mesh.quaternion.copy(state.quaternion);
-    aircraft.updateVisuals(state, dt, elapsed);
 
+    const events = physics.drainEvents();
+    for (const ev of events) {
+      if (ev.type === 'wingClip') {
+        aircraft.getWingWorldTransform(ev.side, wingPosTemp, wingQuatTemp);
+        effects.spawnWingClip(ev.side, wingPosTemp, wingQuatTemp, state.velocity);
+        cameraShake = Math.max(cameraShake, 0.35);
+      } else if (ev.type === 'explode') {
+        effects.spawnExplosion(ev.position, ev.velocity);
+        cameraShake = 0.85;
+      }
+    }
+
+    aircraft.updateVisuals(state, dt, elapsed);
+    effects.update(dt);
     world.update(dt, elapsed);
 
     // Keep sunlight shadow box centered near aircraft
@@ -200,7 +227,7 @@ function init() {
 
     // Smooth camera tracking (tight in cockpit, damped external in chase/wide)
     computeCameraTargets();
-    if (mode === 'COCKPIT') {
+    if (mode === 'COCKPIT' && !state.crashed) {
       camPos.copy(desiredCamPos);
       camLook.copy(desiredCamLook);
       camera.up.set(0, 1, 0).applyQuaternion(state.quaternion);
@@ -211,7 +238,16 @@ function init() {
       camLook.lerp(desiredCamLook, lookSmooth);
       camera.up.set(0, 1, 0);
     }
+
     camera.position.copy(camPos);
+    if (cameraShake > 0.005) {
+      camera.position.x += (Math.random() - 0.5) * cameraShake;
+      camera.position.y += (Math.random() - 0.5) * cameraShake;
+      camera.position.z += (Math.random() - 0.5) * cameraShake;
+      cameraShake *= Math.exp(-4.5 * dt);
+    } else {
+      cameraShake = 0;
+    }
     camera.lookAt(camLook);
 
     hud.update(state);

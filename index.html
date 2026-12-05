@@ -32,8 +32,10 @@
       <span class="ann-pill ann-warn hidden" id="ann-stall">STALL</span>
       <span class="ann-pill ann-warn hidden" id="ann-gear">GEAR UP</span>
       <span class="ann-pill ann-warn hidden" id="ann-bounce">HARD LANDING</span>
+      <span class="ann-pill ann-amber hidden" id="ann-wing">WING CLIPPED</span>
       <span class="ann-pill ann-amber hidden" id="ann-gear-lock">WOW · GEAR LOCKED</span>
       <span class="ann-pill hidden" id="ann-brakes">BRAKES</span>
+      <span class="ann-pill ann-warn hidden" id="ann-crash">CRASHED</span>
     </div>
 
     <div class="toolbar-actions">
@@ -71,7 +73,7 @@
       </div>
     </section>
 
-    <!-- Attitude & Virtual Yoke Indicator (always visible in bottom HUD) -->
+    <!-- Attitude & Virtual Yoke Indicator (5° to 30° increments in all directions) -->
     <section class="attitude-card" aria-label="Attitude and Yoke Indicator">
       <div class="yoke-ring" id="yoke-overlay">
         <div class="horizon-clip">
@@ -79,17 +81,19 @@
             <div class="horizon-sky"></div>
             <div class="horizon-ground"></div>
             <div class="horizon-line"></div>
-            <div class="pitch-ladder">
-              <span class="pitch-tick">+20</span>
-              <span class="pitch-tick">+10</span>
-              <span class="pitch-tick">-10</span>
-              <span class="pitch-tick">-20</span>
-            </div>
+            <div class="pitch-ladder" id="pitch-ladder"></div>
           </div>
         </div>
+        <svg class="bank-scale" viewBox="0 0 136 136" aria-hidden="true">
+          <!-- Fixed 5°–30° left/right bank ticks around outer bezel -->
+          <g id="bank-ticks" stroke="rgba(255,255,255,0.78)" stroke-linecap="round"></g>
+          <!-- Rotating bank pointer -->
+          <polygon id="bank-pointer" points="68,16 64.5,10 71.5,10" fill="#f59e0b" />
+        </svg>
         <div class="aircraft-symbol"></div>
         <div class="yoke-dot" id="yoke-dot"></div>
       </div>
+      <div class="attitude-readout" id="val-attitude">P 0° · B 0°</div>
     </section>
 
     <section class="systems-card" aria-label="Aircraft Systems">
@@ -123,6 +127,13 @@
       </div>
     </section>
   </footer>
+
+  <!-- Crash Overlay Banner -->
+  <div class="crash-banner hidden" id="crash-banner" role="alert">
+    <div class="crash-title">AIRCRAFT CRASHED</div>
+    <div class="crash-reason" id="crash-reason">AIRFRAME IMPACT</div>
+    <button type="button" class="hud-btn crash-reset-btn" id="btn-crash-reset">RESET TO RUNWAY [R]</button>
+  </div>
 
   <!-- Collapsible Controls Reference -->
   <aside class="controls-panel" id="controls-panel">

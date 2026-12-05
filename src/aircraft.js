@@ -2,15 +2,89 @@ import * as THREE from 'three';
 
 export const AIRCRAFT_GEAR_HEIGHT = 1.28; // Distance from fuselage origin to wheel bottom when gear is down
 
+function createWingMaterials() {
+  return {
+    bodyWhite: new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      flatShading: true,
+      roughness: 0.45,
+      metalness: 0.1,
+    }),
+    stripeBlue: new THREE.MeshStandardMaterial({
+      color: 0x0284c7,
+      flatShading: true,
+      roughness: 0.4,
+      metalness: 0.15,
+    }),
+    darkMetal: new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      flatShading: true,
+      roughness: 0.5,
+      metalness: 0.55,
+    }),
+  };
+}
+
+function buildWingAssembly(side, mats, { includeNavLight = true } = {}) {
+  const wingGroup = new THREE.Group();
+
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(4.55, 0.16, 1.45), mats.bodyWhite);
+  panel.position.set(side * 0.025, 0, 0);
+  panel.castShadow = true;
+  panel.receiveShadow = true;
+  wingGroup.add(panel);
+
+  const tip = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.18, 1.32), mats.stripeBlue);
+  tip.position.set(side * 2.45, 0.02, 0.05);
+  tip.castShadow = true;
+  wingGroup.add(tip);
+
+  const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 2.25), mats.darkMetal);
+  strut.position.set(side * -1.0, -0.54, 0);
+  strut.rotation.y = Math.PI / 2;
+  strut.rotation.x = side * 0.55;
+  wingGroup.add(strut);
+
+  if (includeNavLight) {
+    const navMat = new THREE.MeshStandardMaterial({
+      color: side === -1 ? 0xef4444 : 0x22c55e,
+      emissive: side === -1 ? 0xef4444 : 0x22c55e,
+      emissiveIntensity: 1.5,
+    });
+    const navLight = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), navMat);
+    navLight.position.set(side * 2.68, 0.04, -0.1);
+    wingGroup.add(navLight);
+  }
+
+  const flapPivot = new THREE.Group();
+  flapPivot.position.set(side * -0.95, -0.04, 0.71);
+  const flapMesh = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.09, 0.42), mats.stripeBlue);
+  flapMesh.position.z = 0.21;
+  flapMesh.castShadow = true;
+  flapPivot.add(flapMesh);
+  wingGroup.add(flapPivot);
+
+  const aileronPivot = new THREE.Group();
+  aileronPivot.position.set(side * 1.25, -0.03, 0.71);
+  const aileronMesh = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.08, 0.36), mats.bodyWhite);
+  aileronMesh.position.z = 0.18;
+  aileronPivot.add(aileronMesh);
+  wingGroup.add(aileronPivot);
+
+  return { wingGroup, flapPivot, aileronPivot };
+}
+
+export function createDetachedWingMesh(side) {
+  const mats = createWingMaterials();
+  const { wingGroup } = buildWingAssembly(side, mats, { includeNavLight: false });
+  return wingGroup;
+}
+
 export function createAircraft() {
   const root = new THREE.Group();
 
-  const bodyWhite = new THREE.MeshStandardMaterial({
-    color: 0xf8fafc,
-    flatShading: true,
-    roughness: 0.45,
-    metalness: 0.1,
-  });
+  const sharedMats = createWingMaterials();
+  const bodyWhite = sharedMats.bodyWhite;
   const interiorTrim = new THREE.MeshStandardMaterial({
     color: 0x334155,
     flatShading: true,
@@ -28,23 +102,13 @@ export function createAircraft() {
     flatShading: true,
     roughness: 0.85,
   });
-  const stripeBlue = new THREE.MeshStandardMaterial({
-    color: 0x0284c7,
-    flatShading: true,
-    roughness: 0.4,
-    metalness: 0.15,
-  });
+  const stripeBlue = sharedMats.stripeBlue;
   const stripeAmber = new THREE.MeshStandardMaterial({
     color: 0xf59e0b,
     flatShading: true,
     roughness: 0.4,
   });
-  const darkMetal = new THREE.MeshStandardMaterial({
-    color: 0x1e293b,
-    flatShading: true,
-    roughness: 0.5,
-    metalness: 0.55,
-  });
+  const darkMetal = sharedMats.darkMetal;
   const tireMat = new THREE.MeshStandardMaterial({
     color: 0x0f172a,
     flatShading: true,
@@ -270,69 +334,38 @@ export function createAircraft() {
   propellerGroup.add(propBlur);
   root.add(propellerGroup);
 
-  // --- High Main Wing ---
-  const wingCenter = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.16, 1.45), bodyWhite);
+  // --- High Main Wing (center section + detachable left/right wing panels) ---
+  const wingCenter = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.16, 1.45), bodyWhite);
   wingCenter.position.set(0, 0.88, -0.15);
   wingCenter.castShadow = true;
   wingCenter.receiveShadow = true;
   root.add(wingCenter);
 
-  // Wingtip fairings + Nav Lights
-  for (const side of [-1, 1]) {
-    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.18, 1.32), stripeBlue);
-    tip.position.set(side * 5.45, 0.9, -0.1);
-    tip.castShadow = true;
-    root.add(tip);
+  const leftWingAsm = buildWingAssembly(-1, sharedMats, { includeNavLight: true });
+  leftWingAsm.wingGroup.position.set(-3.0, 0.88, -0.15);
+  root.add(leftWingAsm.wingGroup);
 
-    // Wing Struts
-    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 2.25), darkMetal);
-    strut.position.set(side * 2.0, 0.34, -0.15);
-    strut.rotation.y = Math.PI / 2;
-    strut.rotation.x = side * 0.55;
-    root.add(strut);
+  const rightWingAsm = buildWingAssembly(1, sharedMats, { includeNavLight: true });
+  rightWingAsm.wingGroup.position.set(3.0, 0.88, -0.15);
+  root.add(rightWingAsm.wingGroup);
 
-    // Nav light (Red Port / Green Starboard)
-    const navMat = new THREE.MeshStandardMaterial({
-      color: side === -1 ? 0xef4444 : 0x22c55e,
-      emissive: side === -1 ? 0xef4444 : 0x22c55e,
-      emissiveIntensity: 1.5,
-    });
-    const navLight = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), navMat);
-    navLight.position.set(side * 5.68, 0.92, -0.25);
-    root.add(navLight);
-  }
+  // Sheared wing stubs shown when a wing is clipped off
+  const leftStub = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 0.72), darkMetal);
+  leftStub.position.set(-0.84, 0.88, -0.15);
+  leftStub.rotation.z = 0.08;
+  leftStub.visible = false;
+  root.add(leftStub);
 
-  // Articulated Flaps (inboard trailing edge)
-  const leftFlapPivot = new THREE.Group();
-  leftFlapPivot.position.set(-2.05, 0.84, 0.56);
-  const leftFlapMesh = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.09, 0.42), stripeBlue);
-  leftFlapMesh.position.z = 0.21;
-  leftFlapMesh.castShadow = true;
-  leftFlapPivot.add(leftFlapMesh);
-  root.add(leftFlapPivot);
+  const rightStub = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 0.72), darkMetal);
+  rightStub.position.set(0.84, 0.88, -0.15);
+  rightStub.rotation.z = -0.08;
+  rightStub.visible = false;
+  root.add(rightStub);
 
-  const rightFlapPivot = new THREE.Group();
-  rightFlapPivot.position.set(2.05, 0.84, 0.56);
-  const rightFlapMesh = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.09, 0.42), stripeBlue);
-  rightFlapMesh.position.z = 0.21;
-  rightFlapMesh.castShadow = true;
-  rightFlapPivot.add(rightFlapMesh);
-  root.add(rightFlapPivot);
-
-  // Articulated Ailerons (outboard trailing edge)
-  const leftAileronPivot = new THREE.Group();
-  leftAileronPivot.position.set(-4.25, 0.85, 0.56);
-  const leftAileronMesh = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.08, 0.36), bodyWhite);
-  leftAileronMesh.position.z = 0.18;
-  leftAileronPivot.add(leftAileronMesh);
-  root.add(leftAileronPivot);
-
-  const rightAileronPivot = new THREE.Group();
-  rightAileronPivot.position.set(4.25, 0.85, 0.56);
-  const rightAileronMesh = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.08, 0.36), bodyWhite);
-  rightAileronMesh.position.z = 0.18;
-  rightAileronPivot.add(rightAileronMesh);
-  root.add(rightAileronPivot);
+  const leftFlapPivot = leftWingAsm.flapPivot;
+  const rightFlapPivot = rightWingAsm.flapPivot;
+  const leftAileronPivot = leftWingAsm.aileronPivot;
+  const rightAileronPivot = rightWingAsm.aileronPivot;
 
   // --- Empennage (Tail Surfaces) ---
   const hStab = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.11, 0.85), bodyWhite);
@@ -414,7 +447,19 @@ export function createAircraft() {
 
   return {
     mesh: root,
+    getWingWorldTransform(side, targetPos, targetQuat) {
+      const grp = side === -1 ? leftWingAsm.wingGroup : rightWingAsm.wingGroup;
+      root.updateMatrixWorld(true);
+      grp.getWorldPosition(targetPos);
+      grp.getWorldQuaternion(targetQuat);
+    },
     updateVisuals(state, dt, elapsed) {
+      root.visible = !state.crashed;
+      leftWingAsm.wingGroup.visible = !state.leftWingClipped;
+      rightWingAsm.wingGroup.visible = !state.rightWingClipped;
+      leftStub.visible = state.leftWingClipped;
+      rightStub.visible = state.rightWingClipped;
+
       // Spin propeller proportional to RPM
       const rps = (state.rpm / 60) * 0.55;
       propellerGroup.rotation.z += rps * dt * Math.PI * 2;
