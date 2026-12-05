@@ -594,7 +594,7 @@ body {
 
 .hangar-panel {
   pointer-events: auto;
-  width: min(980px, 100%);
+  width: min(1160px, 100%);
   background: var(--bg-glass-strong);
   border: 1px solid var(--border-glass);
   backdrop-filter: blur(16px);
@@ -645,8 +645,8 @@ body {
 
 .hangar-cards {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .hangar-card {
@@ -742,6 +742,12 @@ body {
   height: 100%;
   border-radius: 999px;
   background: linear-gradient(90deg, var(--accent-cyan), var(--accent-green));
+}
+
+@media (max-width: 1040px) {
+  .hangar-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 820px) {

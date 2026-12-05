@@ -272,24 +272,26 @@ export function createFlightPhysics(initialType = 'cessna') {
       }
     }
 
-    pWorld.copy(spec.ventralTailProbe).applyQuaternion(quaternion).add(position);
-    const tailTerrainY = getTerrainHeight(pWorld.x, pWorld.z);
-    if (tailTerrainY >= WATER_LEVEL) {
-      const tailPen = tailTerrainY - pWorld.y;
-      if (tailPen > 0.01 && up.y > 0.65) {
-        if (-velocity.y >= 4.5) {
-          triggerCrash('SEVERE TAIL STRIKE');
-          return true;
-        }
-        position.y += tailPen * 0.7;
-        if (velocity.y < 0) velocity.y = Math.min(1.6, -velocity.y * 0.35 + 0.45);
-        bodyPitchRate = Math.min(bodyPitchRate, -0.36);
-        velocity.x *= 0.992;
-        velocity.z *= 0.992;
-        if (state.bounceTimer <= 0.2) {
-          state.lastBounceFpm = Math.round(Math.abs(velocity.y) * MPS_TO_FPM);
-          state.bounceLabel = 'TAIL STRIKE';
-          state.bounceTimer = 1.8;
+    if (spec.ventralTailProbe) {
+      pWorld.copy(spec.ventralTailProbe).applyQuaternion(quaternion).add(position);
+      const tailTerrainY = getTerrainHeight(pWorld.x, pWorld.z);
+      if (tailTerrainY >= WATER_LEVEL) {
+        const tailPen = tailTerrainY - pWorld.y;
+        if (tailPen > 0.01 && up.y > 0.65) {
+          if (-velocity.y >= 4.5) {
+            triggerCrash('SEVERE TAIL STRIKE');
+            return true;
+          }
+          position.y += tailPen * 0.7;
+          if (velocity.y < 0) velocity.y = Math.min(1.6, -velocity.y * 0.35 + 0.45);
+          bodyPitchRate = Math.min(bodyPitchRate, -0.36);
+          velocity.x *= 0.992;
+          velocity.z *= 0.992;
+          if (state.bounceTimer <= 0.2) {
+            state.lastBounceFpm = Math.round(Math.abs(velocity.y) * MPS_TO_FPM);
+            state.bounceLabel = 'TAIL STRIKE';
+            state.bounceTimer = 1.8;
+          }
         }
       }
     }

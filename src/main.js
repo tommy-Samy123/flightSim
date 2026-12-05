@@ -193,14 +193,15 @@ function init() {
     }
 
     if (mode === 'COCKPIT') {
-      const eyeY = selectedAircraftType === 'jet' ? 0.56 : 0.5;
-      const eyeZ = selectedAircraftType === 'jet' ? -0.34 : -0.26;
+      const eyeX = selectedAircraftType === 'roadster' ? -0.4 : 0;
+      const eyeY = selectedAircraftType === 'jet' ? 0.56 : selectedAircraftType === 'roadster' ? 0.52 : 0.5;
+      const eyeZ = selectedAircraftType === 'jet' ? -0.34 : selectedAircraftType === 'roadster' ? -0.05 : -0.26;
       const cosP = Math.cos(cockpitPitch);
-      const lookX = Math.sin(cockpitYaw) * cosP * 30;
+      const lookX = eyeX + Math.sin(cockpitYaw) * cosP * 30;
       const lookY = eyeY + Math.sin(cockpitPitch) * 30;
       const lookZ = eyeZ - Math.cos(cockpitYaw) * cosP * 30;
 
-      desiredCamPos.set(0, eyeY, eyeZ).applyQuaternion(quaternion).add(position);
+      desiredCamPos.set(eyeX, eyeY, eyeZ).applyQuaternion(quaternion).add(position);
       desiredCamLook.set(lookX, lookY, lookZ).applyQuaternion(quaternion).add(position);
     } else if (mode === 'WIDE') {
       const horizDist = WIDE_DIST * Math.cos(widePitch);

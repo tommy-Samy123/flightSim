@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export const AIRCRAFT_ORDER = ['cessna', 'seaplane', 'jet'];
+export const AIRCRAFT_ORDER = ['cessna', 'seaplane', 'jet', 'roadster'];
 
 export const AIRCRAFT_SPECS = {
   cessna: {
@@ -222,6 +222,68 @@ export const AIRCRAFT_SPECS = {
       { label: 'NOSE', local: new THREE.Vector3(0, -0.04, -3.95), isBelly: false },
       { label: 'BELLY', local: new THREE.Vector3(0, -0.48, -1.2), isBelly: true },
       { label: 'BELLY', local: new THREE.Vector3(0, -0.48, 1.2), isBelly: true },
+    ],
+  },
+
+  roadster: {
+    id: 'roadster',
+    name: 'Tesla Roadster',
+    role: 'SpaceX Thruster Supercar',
+    badge: 'EV · SPACEX',
+    description: 'Crimson electric supercar with SpaceX cold-gas thrusters. Rockets down Runway 36 and pitches skyward for Starman aerobatics.',
+    stats: { speed: 78, mobility: 88, water: 20, flaps: 65 },
+    mass: 1350,
+    maxStaticThrust: 23500,
+    thrustSpeedLimit: 420,
+    minThrustFactor: 0.45,
+    baseCd0: 0.016,
+    allowAerobatics: true,
+    wingArea: 14.0,
+    flapSteps: [0, 20, 45], // Active rear aero wing / thruster vectoring
+    flapLiftGain: 0.42,
+    flapDragGain: 0.045,
+    baseCl: 0.0,            // Glued to the road until you pitch up to launch
+    clSlope: 3.6,
+    minCl: -1.5,
+    maxCl: 1.75,
+    criticalAoa: 0.45,
+    stallSpeedBase: 14.0,
+    pitchRateMax: 1.15,
+    rollRateMax: 2.1,
+    yawRateMax: 0.7,
+    steerRateMax: 1.15,     // Nimble sports-car ground steering
+    turnGCap: 9.0,
+    weathercockGain: 1.9,
+    rateResponsiveness: 12.5,
+    maxHudPitchDeg: 80,
+    gearHeight: 0.72,       // Ground clearance from car center to bottom of 4 tires
+    bellyClearance: 0.32,   // Chassis floor clearance when wheels tucked
+    hasFloats: false,
+    waterlineHeight: 0.48,
+    waterContactThresholdUp: 0.54,
+    waterContactThresholdDown: 0.78,
+    waterSafeGearUpMps: 2.2,
+    waterSafeGearDownMps: 2.2,
+    waterSafeUpY: 0.78,
+    waterSafeMinPitchRad: -0.24,
+    waterDragGearUp: 0.28,
+    waterDragGearDown: 0.48,
+    landBounceMps: 2.4,
+    landHardCrashMps: 6.2,
+    leftWingProbes: [],
+    rightWingProbes: [],
+    leftHTailProbes: [],
+    rightHTailProbes: [],
+    vTailProbes: [],
+    ventralTailProbe: null,
+    bodyCrashProbes: [
+      { label: 'ROOF', local: new THREE.Vector3(0, 0.72, 0.15), isBelly: false },
+      { label: 'LEFT DOOR', local: new THREE.Vector3(-1.02, 0.05, 0.0), isBelly: false },
+      { label: 'RIGHT DOOR', local: new THREE.Vector3(1.02, 0.05, 0.0), isBelly: false },
+      { label: 'FRONT BUMPER', local: new THREE.Vector3(0, -0.04, -2.28), isBelly: false },
+      { label: 'REAR BUMPER', local: new THREE.Vector3(0, 0.02, 2.25), isBelly: false },
+      { label: 'CHASSIS', local: new THREE.Vector3(0, -0.32, -1.0), isBelly: true },
+      { label: 'CHASSIS', local: new THREE.Vector3(0, -0.32, 1.0), isBelly: true },
     ],
   },
 };

@@ -6,16 +6,17 @@ export const AIRCRAFT_GEAR_HEIGHT = 1.28; // Default trainer gear height
 function createMaterials(type = 'cessna') {
   const isJet = type === 'jet';
   const isSeaplane = type === 'seaplane';
+  const isRoadster = type === 'roadster';
 
   return {
     bodyPrimary: new THREE.MeshStandardMaterial({
-      color: isJet ? 0x64748b : 0xf8fafc,
+      color: isRoadster ? 0xdc2626 : isJet ? 0x64748b : 0xf8fafc,
       flatShading: true,
-      roughness: isJet ? 0.38 : 0.45,
-      metalness: isJet ? 0.35 : 0.1,
+      roughness: isRoadster ? 0.25 : isJet ? 0.38 : 0.45,
+      metalness: isRoadster ? 0.42 : isJet ? 0.35 : 0.1,
     }),
     accentMain: new THREE.MeshStandardMaterial({
-      color: isJet ? 0x0ea5e9 : isSeaplane ? 0x0d9488 : 0x0284c7,
+      color: isRoadster ? 0x111827 : isJet ? 0x0ea5e9 : isSeaplane ? 0x0d9488 : 0x0284c7,
       flatShading: true,
       roughness: 0.4,
       metalness: 0.18,
@@ -380,6 +381,7 @@ export function createDetachedTailMesh(part, type = 'cessna') {
 export function createAircraft(type = 'cessna') {
   const isJet = type === 'jet';
   const isSeaplane = type === 'seaplane';
+  const isRoadster = type === 'roadster';
   const root = new THREE.Group();
   const mats = createMaterials(type);
 
@@ -387,18 +389,246 @@ export function createAircraft(type = 'cessna') {
   const screenPfdMat = new THREE.MeshBasicMaterial({ map: pfdDisplay.texture });
   const screenMfdMat = new THREE.MeshBasicMaterial({ color: 0x0c4a6e });
 
-  function makeWheelAssembly(radius) {
+  function makeWheelAssembly(radius, width = 0.18) {
     const wheelGroup = new THREE.Group();
-    const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.18, 12), mats.tireMat);
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 14), mats.tireMat);
     tire.rotation.z = Math.PI / 2;
     tire.castShadow = true;
     const hub = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius * 0.48, radius * 0.48, 0.2, 8),
-      mats.bodyPrimary
+      new THREE.CylinderGeometry(radius * 0.56, radius * 0.56, width + 0.02, 10),
+      isRoadster ? mats.interiorTrim : mats.bodyPrimary
     );
     hub.rotation.z = Math.PI / 2;
     wheelGroup.add(tire, hub);
     return wheelGroup;
+  }
+
+  if (isRoadster) {
+    // --- TESLA ROADSTER (CRIMSON EV + SPACEX COLD-GAS THRUSTERS) ---
+    // Sleek lower carbon chassis & front splitter
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.24, 4.42), mats.dashMat);
+    chassis.position.set(0, -0.22, 0.0);
+    chassis.castShadow = true;
+    chassis.receiveShadow = true;
+    root.add(chassis);
+
+    const splitter = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.06, 0.42), mats.dashMat);
+    splitter.position.set(0, -0.29, -2.14);
+    root.add(splitter);
+
+    // Sculpted crimson hood & nose
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.28, 1.55), mats.bodyPrimary);
+    hood.position.set(0, 0.0, -1.45);
+    hood.rotation.x = 0.1;
+    hood.castShadow = true;
+    root.add(hood);
+
+    const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.26, 0.36), mats.bodyPrimary);
+    frontBumper.position.set(0, -0.09, -2.14);
+    frontBumper.castShadow = true;
+    root.add(frontBumper);
+
+    // Side doors & wide rear haunches (leaves open hollow cabin)
+    for (const side of [-1, 1]) {
+      const door = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.42, 1.85), mats.bodyPrimary);
+      door.position.set(side * 0.92, 0.06, -0.05);
+      door.castShadow = true;
+      root.add(door);
+
+      const sideSkirt = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 2.2), mats.dashMat);
+      sideSkirt.position.set(side * 0.94, -0.2, 0.0);
+      root.add(sideSkirt);
+
+      const haunch = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.48, 1.48), mats.bodyPrimary);
+      haunch.position.set(side * 0.78, 0.12, 1.38);
+      haunch.castShadow = true;
+      root.add(haunch);
+
+      const aPillar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.78, 0.07), mats.dashMat);
+      aPillar.position.set(side * 0.82, 0.42, -0.58);
+      aPillar.rotation.x = 0.88;
+      aPillar.rotation.z = side * 0.08;
+      root.add(aPillar);
+
+      // LED Headlights
+      const headLight = new THREE.Mesh(
+        new THREE.BoxGeometry(0.32, 0.07, 0.06),
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          emissive: 0xe0f2fe,
+          emissiveIntensity: 1.8,
+        })
+      );
+      headLight.position.set(side * 0.68, -0.02, -2.29);
+      root.add(headLight);
+    }
+
+    // Rear deck & diffuser
+    const rearDeck = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.44, 1.42), mats.bodyPrimary);
+    rearDeck.position.set(0, 0.12, 1.42);
+    rearDeck.castShadow = true;
+    root.add(rearDeck);
+
+    const rearDiffuser = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.22, 0.22), mats.dashMat);
+    rearDiffuser.position.set(0, -0.18, 2.16);
+    root.add(rearDiffuser);
+
+    // Full-width crimson LED taillight bar
+    const tailLight = new THREE.Mesh(
+      new THREE.BoxGeometry(1.72, 0.08, 0.05),
+      new THREE.MeshStandardMaterial({
+        color: 0xef4444,
+        emissive: 0xef4444,
+        emissiveIntensity: 2.0,
+      })
+    );
+    tailLight.position.set(0, 0.16, 2.15);
+    root.add(tailLight);
+
+    // Active rear aero spoiler (deploys with Flaps [F])
+    const spoilerPivot = new THREE.Group();
+    spoilerPivot.position.set(0, 0.36, 1.98);
+    const spoilerBlade = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.05, 0.34), mats.dashMat);
+    spoilerBlade.position.z = 0.06;
+    spoilerBlade.castShadow = true;
+    spoilerPivot.add(spoilerBlade);
+    root.add(spoilerPivot);
+
+    // Panoramic windshield & targa rollbar
+    const windshield = new THREE.Mesh(new THREE.PlaneGeometry(1.62, 0.84), mats.glassMat);
+    windshield.position.set(0, 0.42, -0.58);
+    windshield.rotation.x = 0.88;
+    root.add(windshield);
+
+    const targaArch = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.1, 0.22), mats.dashMat);
+    targaArch.position.set(0, 0.68, 0.56);
+    targaArch.castShadow = true;
+    root.add(targaArch);
+
+    // Minimalist Roadster Cockpit + Center Touchscreen (Live PFD) + Yoke Steering Wheel
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.28, 0.42), mats.dashMat);
+    dash.position.set(0, 0.1, -0.78);
+    root.add(dash);
+
+    const screenBezel = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.24, 0.03), mats.interiorTrim);
+    screenBezel.position.set(0, 0.23, -0.62);
+    screenBezel.rotation.x = -0.22;
+    root.add(screenBezel);
+
+    const centerScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.2), screenPfdMat);
+    centerScreen.position.set(0, 0.23, -0.602);
+    centerScreen.rotation.x = -0.22;
+    root.add(centerScreen);
+
+    // Driver steering yoke on left side (x = -0.4)
+    const steerGroup = new THREE.Group();
+    steerGroup.position.set(-0.4, 0.21, -0.55);
+    steerGroup.rotation.x = -0.28;
+    const steerBar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 0.04), mats.interiorTrim);
+    steerGroup.add(steerBar);
+    for (const s of [-1, 1]) {
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.14, 0.045), mats.interiorTrim);
+      grip.position.set(s * 0.14, 0.04, 0);
+      steerGroup.add(grip);
+    }
+    root.add(steerGroup);
+
+    // Sport bucket seats
+    for (const sx of [-0.4, 0.4]) {
+      const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.1, 0.48), mats.seatMat);
+      cushion.position.set(sx, -0.05, -0.05);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.56, 0.1), mats.seatMat);
+      back.position.set(sx, 0.24, 0.22);
+      back.rotation.x = -0.2;
+      root.add(cushion, back);
+    }
+
+    // Twin SpaceX cold-gas thrusters in rear diffuser
+    const thrusters = [];
+    for (const tx of [-0.45, 0.45]) {
+      const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.25, 8), mats.interiorTrim);
+      pod.rotation.x = Math.PI / 2;
+      pod.position.set(tx, -0.15, 2.24);
+      root.add(pod);
+
+      const plumeMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0,
+      });
+      const plume = new THREE.Mesh(new THREE.ConeGeometry(0.13, 1.35, 8), plumeMat);
+      plume.rotation.x = Math.PI / 2;
+      plume.position.set(tx, -0.15, 3.0);
+      root.add(plume);
+      thrusters.push(plume);
+    }
+
+    // 4 Sport Wheels (retract into SpaceX hover-car mode with [G])
+    const roadsterWheels = [];
+    const wheelConfigs = [
+      { side: -1, z: -1.36, front: true },
+      { side: 1, z: -1.36, front: true },
+      { side: -1, z: 1.34, front: false },
+      { side: 1, z: 1.34, front: false },
+    ];
+    for (const wc of wheelConfigs) {
+      const retractPivot = new THREE.Group();
+      retractPivot.position.set(wc.side * 0.9, -0.38, wc.z);
+      const steerPivot = new THREE.Group();
+      const wheel = makeWheelAssembly(0.34, 0.24);
+      steerPivot.add(wheel);
+      retractPivot.add(steerPivot);
+      root.add(retractPivot);
+      roadsterWheels.push({ retractPivot, steerPivot, wheel, ...wc });
+    }
+
+    return {
+      mesh: root,
+      type,
+      getWingWorldTransform(side, targetPos, targetQuat) {
+        root.updateMatrixWorld(true);
+        targetPos.copy(root.position);
+        targetQuat.copy(root.quaternion);
+      },
+      getTailWorldTransform(part, targetPos, targetQuat) {
+        root.updateMatrixWorld(true);
+        targetPos.copy(root.position);
+        targetQuat.copy(root.quaternion);
+      },
+      updateVisuals(state, dt, elapsed) {
+        root.visible = !state.crashed;
+
+        // Active aero wing angle
+        spoilerPivot.rotation.x = THREE.MathUtils.degToRad(state.flapAngle * 0.65);
+
+        // Steering yoke turns with roll/rudder
+        steerGroup.rotation.z = -state.rollInput * 0.8 + state.rudderInput * 0.45;
+
+        // Wheel spin, front steering & SpaceX hover-mode wheel tuck
+        const retract = 1 - state.gearDeploy;
+        const wheelSpin = (state.airspeedKnots * 0.514 / 0.34) * dt;
+        for (const w of roadsterWheels) {
+          w.retractPivot.rotation.z = -w.side * retract * 1.4;
+          w.retractPivot.position.y = -0.38 + retract * 0.14;
+          if (w.front) {
+            w.steerPivot.rotation.y = state.rudderInput * 0.38;
+          }
+          if (state.onGround) {
+            w.wheel.rotation.x -= wheelSpin;
+          }
+        }
+
+        // SpaceX cold-gas thruster glow
+        const power = state.engineOn ? Math.max(0.08, state.throttle) : 0;
+        for (const plume of thrusters) {
+          plume.visible = state.engineOn && state.throttle > 0.03;
+          plume.scale.set(0.7 + power * 0.5, 0.3 + power * 1.2, 0.7 + power * 0.5);
+          plume.material.opacity = power * (0.65 + Math.sin(elapsed * 30) * 0.15);
+        }
+
+        pfdDisplay.render(state);
+      },
+    };
   }
 
   if (isJet) {
