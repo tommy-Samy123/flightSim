@@ -399,9 +399,9 @@ export function createFlightPhysics(initialType = 'cessna') {
       const tailPitchBias =
         state.leftTailClipped || state.rightTailClipped ? -0.14 * (1 - tailPitchScale) * airAuthority : 0;
 
-      euler.setFromQuaternion(quaternion, 'YXZ');
       let dihedralRoll = 0;
-      if (Math.abs(input.roll) < 0.04 && up.y > 0.5 && Math.abs(euler.z) < 0.66) {
+      if (!spec.allowAerobatics && Math.abs(input.roll) < 0.04 && up.y > 0.5 && Math.abs(right.y) < 0.61) {
+        euler.setFromQuaternion(quaternion, 'YXZ');
         dihedralRoll = euler.z * 0.14 * airAuthority;
       }
 
@@ -417,13 +417,16 @@ export function createFlightPhysics(initialType = 'cessna') {
       quaternion.multiply(qTemp);
       qTemp.setFromAxisAngle(axisZ, bodyRollRate * subDt);
       quaternion.multiply(qTemp);
+      qTemp.setFromAxisAngle(axisY, bodyYawRate * subDt);
+      quaternion.multiply(qTemp);
 
-      euler.setFromQuaternion(quaternion, 'YXZ');
+      // Coordinated bank-turn yaw using basis vectors (gimbal-lock-free during 90° vertical loops)
       const bankTurnYaw =
-        Math.sin(euler.z) * 0.22 * vTailScale * Math.max(0, up.y) * Math.min(1, forwardSpeed / 26);
-      const totalYawRate = bodyYawRate + bankTurnYaw;
-      qTemp.setFromAxisAngle(axisY, totalYawRate * subDt);
-      quaternion.premultiply(qTemp);
+        right.y * 0.22 * vTailScale * Math.max(0, up.y) * Math.min(1, forwardSpeed / 26);
+      if (Math.abs(bankTurnYaw) > 1e-5) {
+        qTemp.setFromAxisAngle(axisY, bankTurnYaw * subDt);
+        quaternion.premultiply(qTemp);
+      }
     }
 
     const angSpeed = angVel.length();
@@ -450,7 +453,8 @@ export function createFlightPhysics(initialType = 'cessna') {
     const effectiveThrottle = state.engineOn
       ? Math.max(0, (state.rpm - IDLE_RPM) / (MAX_RPM - IDLE_RPM))
       : 0;
-    const thrustFalloff = Math.max(0.36, 1 - airForwardSpeed / spec.thrustSpeedLimit);
+    const minThrustFactor = spec.minThrustFactor ?? 0.36;
+    const thrustFalloff = Math.max(minThrustFactor, 1 - airForwardSpeed / spec.thrustSpeedLimit);
     const thrustMag = effectiveThrottle * spec.maxStaticThrust * thrustFalloff;
     force.addScaledVector(forward, thrustMag);
 
@@ -482,8 +486,10 @@ export function createFlightPhysics(initialType = 'cessna') {
       const aoaExcess = Math.max(0, Math.abs(aoa) - spec.criticalAoa);
       const aoaRatio = Math.max(0.3, 1 - aoaExcess * 2.2);
       stallFactor = Math.max(0.24, Math.min(speedRatio, aoaRatio));
-      state.stalling = state.aglFeet > 15;
-      bodyPitchRate -= 0.35 * (1 - stallFactor) * subDt;
+      state.stalling = !spec.allowAerobatics && state.aglFeet > 15;
+      if (!spec.allowAerobatics) {
+        bodyPitchRate -= 0.35 * (1 - stallFactor) * subDt;
+      }
     } else {
       state.stalling = false;
     }
@@ -498,7 +504,8 @@ export function createFlightPhysics(initialType = 'cessna') {
       force.addScaledVector(up, liftMag);
     }
 
-    const cd0 = 0.03 + flapFraction * spec.flapDragGain + (spec.hasFloats ? 0.008 : 0) + state.gearDeploy * 0.022;
+    const baseCd0 = spec.baseCd0 ?? 0.03;
+    const cd0 = baseCd0 + flapFraction * spec.flapDragGain + (spec.hasFloats ? 0.008 : 0) + state.gearDeploy * 0.022;
     const cdInduced = 0.05 * clampedCl * clampedCl * geInducedScale;
     const dragMag = 0.5 * airDensity * speed * speed * spec.wingArea * (cd0 + cdInduced);
     if (speed > 0.05) {
@@ -791,17 +798,18 @@ export function createFlightPhysics(initialType = 'cessna') {
         if (state.crashed || state.sinking) break;
       }
 
-      const maxRange = 2600;
-      if (Math.abs(position.x) > maxRange) {
-        position.x = Math.sign(position.x) * maxRange;
-        velocity.x *= -0.2;
+      // Gentle airspace boundary: wrap across outer perimeter without killing high-speed flight
+      const maxRange = 7200;
+      const centerZ = RUNWAY.centerZ;
+      if (position.x > maxRange) {
+        position.x -= maxRange * 2;
+      } else if (position.x < -maxRange) {
+        position.x += maxRange * 2;
       }
-      if (position.z > maxRange - 350) {
-        position.z = maxRange - 350;
-        velocity.z *= -0.2;
-      } else if (position.z < -maxRange - 350) {
-        position.z = -maxRange - 350;
-        velocity.z *= -0.2;
+      if (position.z > centerZ + maxRange) {
+        position.z -= maxRange * 2;
+      } else if (position.z < centerZ - maxRange) {
+        position.z += maxRange * 2;
       }
 
       euler.setFromQuaternion(quaternion, 'YXZ');

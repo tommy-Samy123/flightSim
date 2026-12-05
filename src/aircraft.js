@@ -115,26 +115,94 @@ function buildHighWingAssembly(side, mats, { spanScale = 1, includeNavLight = tr
   return { wingGroup, flapPivot, aileronPivot };
 }
 
+function makeSweptSlabGeo(pointsXZ, thickness) {
+  const shape = new THREE.Shape();
+  shape.moveTo(pointsXZ[0][0], pointsXZ[0][1]);
+  for (let i = 1; i < pointsXZ.length; i += 1) {
+    shape.lineTo(pointsXZ[i][0], pointsXZ[i][1]);
+  }
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
+  geo.rotateX(Math.PI / 2);
+  geo.translate(0, thickness * 0.5, 0);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function makeVerticalFinGeo(pointsZY, thickness) {
+  const shape = new THREE.Shape();
+  shape.moveTo(pointsZY[0][0], pointsZY[0][1]);
+  for (let i = 1; i < pointsZY.length; i += 1) {
+    shape.lineTo(pointsZY[i][0], pointsZY[i][1]);
+  }
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false });
+  // Map shape X->Z (aft), shape Y->Y (up), extrude Z->X (thickness)
+  geo.rotateY(-Math.PI / 2);
+  geo.translate(thickness * 0.5, 0, 0);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function buildJetWingAssembly(side, mats, { includeNavLight = true } = {}) {
   const wingGroup = new THREE.Group();
-  const sweepAngle = -side * 0.34;
 
-  const sweptRoot = new THREE.Group();
-  sweptRoot.rotation.y = sweepAngle;
-  wingGroup.add(sweptRoot);
+  // True swept delta outer wing (origin at x = side * 0.9, z = 0.25)
+  const xTip = side * 3.85;
+  const wingPts =
+    side === 1
+      ? [
+          [0, -1.15],
+          [xTip, 0.55],
+          [xTip, 1.4],
+          [0, 1.25],
+        ]
+      : [
+          [0, 1.25],
+          [xTip, 1.4],
+          [xTip, 0.55],
+          [0, -1.15],
+        ];
+  const deltaGeo = makeSweptSlabGeo(wingPts, 0.1);
+  const deltaMesh = new THREE.Mesh(deltaGeo, mats.bodyPrimary);
+  deltaMesh.castShadow = true;
+  deltaMesh.receiveShadow = true;
+  wingGroup.add(deltaMesh);
 
-  const panel = new THREE.Mesh(new THREE.BoxGeometry(4.15, 0.11, 1.9), mats.bodyPrimary);
-  panel.castShadow = true;
-  panel.receiveShadow = true;
-  sweptRoot.add(panel);
+  // Squadron accent stripe along leading wing section
+  const stripePts =
+    side === 1
+      ? [
+          [side * 0.35, -0.78],
+          [side * 3.3, 0.45],
+          [side * 3.3, 0.72],
+          [side * 0.35, -0.45],
+        ]
+      : [
+          [side * 0.35, -0.45],
+          [side * 3.3, 0.72],
+          [side * 3.3, 0.45],
+          [side * 0.35, -0.78],
+        ];
+  const stripeMesh = new THREE.Mesh(makeSweptSlabGeo(stripePts, 0.11), mats.accentMain);
+  wingGroup.add(stripeMesh);
 
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.12, 0.28), mats.accentMain);
-  stripe.position.set(0, 0.01, -0.55);
-  sweptRoot.add(stripe);
+  // Wingtip missile rail + sleek air-to-air missile
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.09, 1.25), mats.darkMetal);
+  rail.position.set(xTip + side * 0.04, 0, 0.92);
+  wingGroup.add(rail);
 
-  const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 1.8), mats.darkMetal);
-  rail.position.set(side * 2.1, 0.02, 0.1);
-  sweptRoot.add(rail);
+  const missileBody = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.65, 6), mats.bodyPrimary);
+  missileBody.rotation.x = Math.PI / 2;
+  missileBody.position.set(xTip + side * 0.08, -0.02, 0.85);
+  wingGroup.add(missileBody);
+
+  const missileTip = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.24, 6), mats.accentSecondary);
+  missileTip.rotation.x = -Math.PI / 2;
+  missileTip.position.set(xTip + side * 0.08, -0.02, -0.09);
+  wingGroup.add(missileTip);
 
   if (includeNavLight) {
     const navMat = new THREE.MeshStandardMaterial({
@@ -142,25 +210,26 @@ function buildJetWingAssembly(side, mats, { includeNavLight = true } = {}) {
       emissive: side === -1 ? 0xef4444 : 0x22c55e,
       emissiveIntensity: 1.7,
     });
-    const navLight = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), navMat);
-    navLight.position.set(side * 2.15, 0.04, -0.78);
-    sweptRoot.add(navLight);
+    const navLight = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), navMat);
+    navLight.position.set(xTip + side * 0.04, 0.05, 0.45);
+    wingGroup.add(navLight);
   }
 
+  // Trailing-edge combat flap (inboard) & aileron (outboard)
   const flapPivot = new THREE.Group();
-  flapPivot.position.set(side * -0.95, -0.02, 0.94);
-  const flapMesh = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.08, 0.48), mats.accentMain);
-  flapMesh.position.z = 0.24;
+  flapPivot.position.set(side * 1.0, -0.01, 1.28);
+  const flapMesh = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.07, 0.42), mats.accentMain);
+  flapMesh.position.z = 0.21;
   flapMesh.castShadow = true;
   flapPivot.add(flapMesh);
-  sweptRoot.add(flapPivot);
+  wingGroup.add(flapPivot);
 
   const aileronPivot = new THREE.Group();
-  aileronPivot.position.set(side * 1.15, -0.02, 0.94);
-  const aileronMesh = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.07, 0.42), mats.bodyPrimary);
-  aileronMesh.position.z = 0.21;
+  aileronPivot.position.set(side * 2.85, -0.01, 1.35);
+  const aileronMesh = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.065, 0.36), mats.bodyPrimary);
+  aileronMesh.position.z = 0.18;
   aileronPivot.add(aileronMesh);
-  sweptRoot.add(aileronPivot);
+  wingGroup.add(aileronPivot);
 
   return { wingGroup, flapPivot, aileronPivot };
 }
@@ -168,20 +237,32 @@ function buildJetWingAssembly(side, mats, { includeNavLight = true } = {}) {
 function buildHorizontalTailAssembly(side, mats, isJet = false) {
   const hGroup = new THREE.Group();
   if (isJet) {
-    const sweep = new THREE.Group();
-    sweep.rotation.y = -side * 0.36;
-    const stab = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.09, 1.05), mats.bodyPrimary);
+    const xTip = side * 1.48;
+    const hPts =
+      side === 1
+        ? [
+            [0, -0.55],
+            [xTip, 0.15],
+            [xTip, 0.65],
+            [0, 0.48],
+          ]
+        : [
+            [0, 0.48],
+            [xTip, 0.65],
+            [xTip, 0.15],
+            [0, -0.55],
+          ];
+    const stab = new THREE.Mesh(makeSweptSlabGeo(hPts, 0.08), mats.bodyPrimary);
     stab.castShadow = true;
-    sweep.add(stab);
+    hGroup.add(stab);
 
     const elevPivot = new THREE.Group();
-    elevPivot.position.set(0, 0, 0.5);
-    const elevMesh = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.07, 0.38), mats.accentMain);
-    elevMesh.position.z = 0.19;
+    elevPivot.position.set(side * 0.68, 0, 0.54);
+    const elevMesh = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.06, 0.3), mats.accentMain);
+    elevMesh.position.z = 0.15;
     elevPivot.add(elevMesh);
-    sweep.add(elevPivot);
+    hGroup.add(elevPivot);
 
-    hGroup.add(sweep);
     return { hGroup, elevPivot };
   }
 
@@ -202,22 +283,41 @@ function buildHorizontalTailAssembly(side, mats, isJet = false) {
 function buildVerticalTailAssembly(mats, { includeBeacon = true, isJet = false } = {}) {
   const vGroup = new THREE.Group();
   if (isJet) {
-    const finGroup = new THREE.Group();
-    finGroup.rotation.x = -0.22;
-    const vStab = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.65, 1.35), mats.bodyPrimary);
-    vStab.castShadow = true;
-    finGroup.add(vStab);
+    // Twin outward-canted swept vertical stabilizers (F-22 / Su-57 silhouette)
+    const finGeo = makeVerticalFinGeo(
+      [
+        [-0.75, -0.6],
+        [0.15, 0.92],
+        [0.72, 0.92],
+        [0.52, -0.6],
+      ],
+      0.09
+    );
 
-    const tipBand = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.22, 1.05), mats.accentMain);
-    tipBand.position.set(0, 0.7, 0.1);
-    finGroup.add(tipBand);
+    const rudderPivots = [];
+    for (const side of [-1, 1]) {
+      const finHolder = new THREE.Group();
+      finHolder.position.set(side * 0.56, 0, 0);
+      finHolder.rotation.z = -side * 0.34; // Outward canted ~19.5 deg
 
-    const rudderPivot = new THREE.Group();
-    rudderPivot.position.set(0, 0, 0.68);
-    const rudderMesh = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.5, 0.44), mats.accentMain);
-    rudderMesh.position.z = 0.22;
-    rudderPivot.add(rudderMesh);
-    finGroup.add(rudderPivot);
+      const finMesh = new THREE.Mesh(finGeo, mats.bodyPrimary);
+      finMesh.castShadow = true;
+      finHolder.add(finMesh);
+
+      const tipStripe = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.62), mats.accentMain);
+      tipStripe.position.set(0, 0.84, 0.42);
+      finHolder.add(tipStripe);
+
+      const rPivot = new THREE.Group();
+      rPivot.position.set(0, 0.12, 0.56);
+      const rMesh = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.15, 0.32), mats.accentMain);
+      rMesh.position.z = 0.16;
+      rPivot.add(rMesh);
+      finHolder.add(rPivot);
+      rudderPivots.push(rPivot);
+
+      vGroup.add(finHolder);
+    }
 
     let beaconMat = null;
     if (includeBeacon) {
@@ -226,13 +326,12 @@ function buildVerticalTailAssembly(mats, { includeBeacon = true, isJet = false }
         emissive: 0xef4444,
         emissiveIntensity: 0.2,
       });
-      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), beaconMat);
-      beacon.position.set(0, 0.86, 0.42);
-      finGroup.add(beacon);
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), beaconMat);
+      beacon.position.set(0.87, 0.92, 0.48);
+      vGroup.add(beacon);
     }
 
-    vGroup.add(finGroup);
-    return { vGroup, rudderPivot, beaconMat };
+    return { vGroup, rudderPivot: rudderPivots[0], rudderPivots, beaconMat };
   }
 
   const vStab = new THREE.Mesh(new THREE.BoxGeometry(0.13, 1.48, 1.05), mats.bodyPrimary);
@@ -303,68 +402,111 @@ export function createAircraft(type = 'cessna') {
   }
 
   if (isJet) {
-    // --- FIGHTER JET AIRFRAME ---
-    const fuselageCore = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.86, 5.4), mats.bodyPrimary);
-    fuselageCore.position.set(0, -0.05, 0.55);
+    // --- REDESIGNED SLEEK FIGHTER JET AIRFRAME ---
+    // Lower blended fuselage hull & dorsal avionics spine
+    const fuselageCore = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.62, 5.45), mats.interiorTrim);
+    fuselageCore.position.set(0, -0.14, 0.55);
     fuselageCore.castShadow = true;
     fuselageCore.receiveShadow = true;
     root.add(fuselageCore);
 
-    // Side air intakes & stripes
+    const upperDeck = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.28, 4.9), mats.bodyPrimary);
+    upperDeck.position.set(0, 0.14, 0.72);
+    upperDeck.castShadow = true;
+    root.add(upperDeck);
+
+    const dorsalSpine = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.44, 3.6, 6), mats.bodyPrimary);
+    dorsalSpine.rotation.x = Math.PI / 2;
+    dorsalSpine.position.set(0, 0.34, 1.55);
+    dorsalSpine.castShadow = true;
+    root.add(dorsalSpine);
+
+    // Swept LERX (Leading-Edge Root Extensions) + angled side intakes
     for (const side of [-1, 1]) {
-      const intake = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.56, 2.2), mats.darkMetal);
-      intake.position.set(side * 0.72, -0.1, -0.45);
+      const lerxPts =
+        side === 1
+          ? [
+              [0.52, -1.95],
+              [1.1, -0.65],
+              [1.05, 0.55],
+              [0.52, 0.55],
+            ]
+          : [
+              [-0.52, 0.55],
+              [-1.05, 0.55],
+              [-1.1, -0.65],
+              [-0.52, -1.95],
+            ];
+      const lerx = new THREE.Mesh(makeSweptSlabGeo(lerxPts, 0.14), mats.bodyPrimary);
+      lerx.position.y = 0.02;
+      lerx.castShadow = true;
+      root.add(lerx);
+
+      const intake = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.44, 2.55), mats.darkMetal);
+      intake.position.set(side * 0.72, -0.14, -0.35);
       intake.castShadow = true;
       root.add(intake);
 
-      const accentLine = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 4.6), mats.accentMain);
-      accentLine.position.set(side * 0.91, -0.08, 0.5);
-      root.add(accentLine);
+      const intakeLip = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.1, 0.18), mats.accentMain);
+      intakeLip.position.set(side * 0.72, 0.06, -1.58);
+      root.add(intakeLip);
 
-      const canopyRail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.46, 2.1), mats.interiorTrim);
-      canopyRail.position.set(side * 0.54, 0.46, -0.65);
+      const canopyRail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.34, 2.25), mats.interiorTrim);
+      canopyRail.position.set(side * 0.49, 0.42, -0.78);
       root.add(canopyRail);
     }
 
-    // Pointed fighter nose cone
-    const noseCone = new THREE.Mesh(new THREE.ConeGeometry(0.62, 2.35, 8), mats.darkMetal);
+    // Sharp needle nose radome + pitot probe
+    const noseCone = new THREE.Mesh(new THREE.ConeGeometry(0.56, 2.95, 8), mats.bodyPrimary);
     noseCone.rotation.x = -Math.PI / 2;
-    noseCone.position.set(0, -0.05, -2.95);
+    noseCone.position.set(0, -0.05, -3.15);
     noseCone.castShadow = true;
     root.add(noseCone);
 
-    // Bubble glass canopy
-    const canopyGlass = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.46, 2.15), mats.glassMat);
-    canopyGlass.position.set(0, 0.58, -0.68);
-    root.add(canopyGlass);
+    const radomeTip = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.1, 8), mats.darkMetal);
+    radomeTip.rotation.x = -Math.PI / 2;
+    radomeTip.position.set(0, -0.05, -4.18);
+    root.add(radomeTip);
 
-    const canopyBow = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.08, 0.12), mats.interiorTrim);
-    canopyBow.position.set(0, 0.66, -1.65);
+    const pitot = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.025, 0.65, 6), mats.darkMetal);
+    pitot.rotation.x = Math.PI / 2;
+    pitot.position.set(0, -0.05, -4.95);
+    root.add(pitot);
+
+    // Tapered fighter bubble canopy (clear from inside cockpit view)
+    const canopyDome = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.5, 2.15, 8), mats.glassMat);
+    canopyDome.rotation.x = Math.PI / 2;
+    canopyDome.scale.set(1.0, 1.0, 0.68);
+    canopyDome.position.set(0, 0.56, -0.78);
+    root.add(canopyDome);
+
+    const canopyBow = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.07, 0.1), mats.interiorTrim);
+    canopyBow.position.set(0, 0.62, -1.78);
     root.add(canopyBow);
 
-    // Cockpit dashboard + live PFD left panel + MFD + stick
-    const dashBase = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.42, 0.4), mats.dashMat);
-    dashBase.position.set(0, 0.05, -1.25);
+    // Cockpit dashboard + live PFD left panel + MFD + fighter stick
+    const dashBase = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.4, 0.4), mats.dashMat);
+    dashBase.position.set(0, 0.05, -1.28);
     root.add(dashBase);
 
-    const glareShield = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.05, 0.44), mats.interiorTrim);
-    glareShield.position.set(0, 0.28, -1.24);
+    const glareShield = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.05, 0.44), mats.interiorTrim);
+    glareShield.position.set(0, 0.28, -1.27);
     root.add(glareShield);
 
     const pfdFrame = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.03), mats.interiorTrim);
-    pfdFrame.position.set(-0.25, 0.13, -1.04);
+    pfdFrame.position.set(-0.25, 0.13, -1.07);
     root.add(pfdFrame);
 
     const pfdScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.37, 0.225), screenPfdMat);
-    pfdScreen.position.set(-0.25, 0.13, -1.023);
+    pfdScreen.position.set(-0.25, 0.13, -1.053);
     root.add(pfdScreen);
 
     const mfdFrame = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.03), mats.interiorTrim);
-    mfdFrame.position.set(0.25, 0.13, -1.04);
+    mfdFrame.position.set(0.25, 0.13, -1.07);
     root.add(mfdFrame);
 
     const mfdScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.22), screenMfdMat);
-    mfdScreen.position.set(0.25, 0.13, -1.023);
+    mfdScreen.position.set(0.25, 0.13, -1.053);
     root.add(mfdScreen);
 
     const yokeGroup = new THREE.Group();
@@ -382,64 +524,64 @@ export function createAircraft(type = 'cessna') {
     throttleShaft.add(tArm);
     root.add(throttleShaft);
 
-    // Swept Center & Outer Wings
-    const wingCenter = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.12, 2.3), mats.bodyPrimary);
-    wingCenter.position.set(0, 0.0, 0.2);
+    // Wing Center Section & Detachable Swept Delta Wings
+    const wingCenter = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.11, 2.45), mats.bodyPrimary);
+    wingCenter.position.set(0, 0.0, 0.3);
     wingCenter.castShadow = true;
     root.add(wingCenter);
 
     const leftWingAsm = buildJetWingAssembly(-1, mats, { includeNavLight: true });
-    leftWingAsm.wingGroup.position.set(-2.95, 0.0, 0.45);
+    leftWingAsm.wingGroup.position.set(-0.92, 0.0, 0.25);
     root.add(leftWingAsm.wingGroup);
 
     const rightWingAsm = buildJetWingAssembly(1, mats, { includeNavLight: true });
-    rightWingAsm.wingGroup.position.set(2.95, 0.0, 0.45);
+    rightWingAsm.wingGroup.position.set(0.92, 0.0, 0.25);
     root.add(rightWingAsm.wingGroup);
 
-    const leftStub = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.9), mats.darkMetal);
-    leftStub.position.set(-0.98, 0.0, 0.25);
+    const leftStub = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.09, 1.15), mats.darkMetal);
+    leftStub.position.set(-1.05, 0.0, 0.25);
     leftStub.visible = false;
     root.add(leftStub);
 
-    const rightStub = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.9), mats.darkMetal);
-    rightStub.position.set(0.98, 0.0, 0.25);
+    const rightStub = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.09, 1.15), mats.darkMetal);
+    rightStub.position.set(1.05, 0.0, 0.25);
     rightStub.visible = false;
     root.add(rightStub);
 
-    // Swept Jet Empennage
+    // Swept Horizontal Stabilators & Twin Canted Vertical Fins
     const leftHStabAsm = buildHorizontalTailAssembly(-1, mats, true);
-    leftHStabAsm.hGroup.position.set(-1.18, 0.04, 4.65);
+    leftHStabAsm.hGroup.position.set(-0.62, 0.0, 4.35);
     root.add(leftHStabAsm.hGroup);
 
     const rightHStabAsm = buildHorizontalTailAssembly(1, mats, true);
-    rightHStabAsm.hGroup.position.set(1.18, 0.04, 4.65);
+    rightHStabAsm.hGroup.position.set(0.62, 0.0, 4.35);
     root.add(rightHStabAsm.hGroup);
 
     const vTailAsm = buildVerticalTailAssembly(mats, { includeBeacon: true, isJet: true });
-    vTailAsm.vGroup.position.set(0, 1.05, 4.62);
+    vTailAsm.vGroup.position.set(0, 0.72, 4.05);
     root.add(vTailAsm.vGroup);
 
     const leftTailStub = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.08, 0.55), mats.darkMetal);
-    leftTailStub.position.set(-0.4, 0.04, 4.65);
+    leftTailStub.position.set(-0.62, 0.0, 4.35);
     leftTailStub.visible = false;
     root.add(leftTailStub);
 
     const rightTailStub = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.08, 0.55), mats.darkMetal);
-    rightTailStub.position.set(0.4, 0.04, 4.65);
+    rightTailStub.position.set(0.62, 0.0, 4.35);
     rightTailStub.visible = false;
     root.add(rightTailStub);
 
-    const vTailStub = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.2, 0.72), mats.darkMetal);
-    vTailStub.position.set(0, 0.42, 4.62);
+    const vTailStub = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.14, 0.72), mats.darkMetal);
+    vTailStub.position.set(0, 0.28, 4.05);
     vTailStub.visible = false;
     root.add(vTailStub);
 
-    // Twin Jet Exhaust Nozzles + Afterburner Glow Cones
+    // Twin Jet Exhaust Nozzles + Dual-Layer Afterburner Plumes
     const afterburners = [];
-    for (const side of [-0.34, 0.34]) {
-      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.55, 10), mats.darkMetal);
+    for (const side of [-0.36, 0.36]) {
+      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.29, 0.65, 10), mats.darkMetal);
       nozzle.rotation.x = Math.PI / 2;
-      nozzle.position.set(side, -0.08, 3.45);
+      nozzle.position.set(side, -0.06, 3.55);
       root.add(nozzle);
 
       const abMat = new THREE.MeshBasicMaterial({
@@ -447,9 +589,9 @@ export function createAircraft(type = 'cessna') {
         transparent: true,
         opacity: 0,
       });
-      const abCone = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.4, 10), abMat);
+      const abCone = new THREE.Mesh(new THREE.ConeGeometry(0.21, 1.9, 10), abMat);
       abCone.rotation.x = Math.PI / 2;
-      abCone.position.set(side, -0.08, 4.35);
+      abCone.position.set(side, -0.06, 4.75);
       root.add(abCone);
       afterburners.push(abCone);
     }
@@ -523,7 +665,9 @@ export function createAircraft(type = 'cessna') {
         rightWingAsm.aileronPivot.rotation.x = -state.rollInput * 0.45;
         leftHStabAsm.elevPivot.rotation.x = -state.pitchInput * 0.5;
         rightHStabAsm.elevPivot.rotation.x = -state.pitchInput * 0.5;
-        vTailAsm.rudderPivot.rotation.y = -state.rudderInput * 0.5;
+        for (const rPivot of vTailAsm.rudderPivots) {
+          rPivot.rotation.y = -state.rudderInput * 0.5;
+        }
 
         yokeWheel.rotation.z = -state.rollInput * 0.4;
         yokeGroup.rotation.x = -state.pitchInput * 0.35;

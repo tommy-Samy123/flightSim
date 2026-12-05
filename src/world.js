@@ -121,8 +121,8 @@ function createRunwayNumberTexture(text) {
 }
 
 function buildTerrainMesh() {
-  const size = 5600;
-  const segments = 150;
+  const size = 16000;
+  const segments = 180;
   const geo = new THREE.PlaneGeometry(size, size, segments, segments);
   geo.rotateX(-Math.PI / 2);
 
@@ -540,7 +540,7 @@ function buildForests(scene) {
 }
 
 function buildWater(scene) {
-  const waterGeo = new THREE.PlaneGeometry(7500, 7500);
+  const waterGeo = new THREE.PlaneGeometry(24000, 24000);
   waterGeo.rotateX(-Math.PI / 2);
   const waterMat = new THREE.MeshStandardMaterial({
     color: 0x1d6fa5,

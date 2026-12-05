@@ -20,9 +20,9 @@ function init() {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x8bc6ec);
-  scene.fog = new THREE.FogExp2(0x9bd0ef, 0.00028);
+  scene.fog = new THREE.FogExp2(0x9bd0ef, 0.00016);
 
-  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.25, 6500);
+  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.25, 14000);
 
   // Lighting: Sky hemisphere + Sunlight with dynamic shadow frustum tracking the aircraft
   const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x3f5e36, 0.72);
@@ -66,8 +66,12 @@ function init() {
 
   const camPos = new THREE.Vector3();
   const camLook = new THREE.Vector3();
+  const camOffset = new THREE.Vector3(0, 3.3, 12.2);
+  const lookOffset = new THREE.Vector3(0, 0.9, -16);
   const desiredCamPos = new THREE.Vector3();
   const desiredCamLook = new THREE.Vector3();
+  const desiredOffset = new THREE.Vector3();
+  const desiredLookOffset = new THREE.Vector3();
   const sunOffset = new THREE.Vector3(220, 320, 140);
   const wingPosTemp = new THREE.Vector3();
   const wingQuatTemp = new THREE.Quaternion();
@@ -216,6 +220,8 @@ function init() {
     computeCameraTargets();
     camPos.copy(desiredCamPos);
     camLook.copy(desiredCamLook);
+    camOffset.copy(desiredCamPos).sub(physics.state.position);
+    lookOffset.copy(desiredCamLook).sub(physics.state.position);
     camera.position.copy(camPos);
     camera.lookAt(camLook);
   }
@@ -282,17 +288,23 @@ function init() {
     sunLight.position.copy(state.position).add(sunOffset);
     sunLight.target.position.copy(state.position);
 
-    // Smooth camera tracking (tight in cockpit, damped external in chase/wide)
+    // Smooth camera tracking (offset-relative so 800-1200 KTS never outruns the chase camera!)
     computeCameraTargets(elapsed);
     if (!hangarOpen && mode === 'COCKPIT' && !state.crashed && !state.sinking) {
       camPos.copy(desiredCamPos);
       camLook.copy(desiredCamLook);
+      camOffset.copy(desiredCamPos).sub(state.position);
+      lookOffset.copy(desiredCamLook).sub(state.position);
       camera.up.set(0, 1, 0).applyQuaternion(state.quaternion);
     } else {
-      const posSmooth = 1 - Math.exp(-8.5 * dt);
-      const lookSmooth = 1 - Math.exp(-12 * dt);
-      camPos.lerp(desiredCamPos, posSmooth);
-      camLook.lerp(desiredCamLook, lookSmooth);
+      const posSmooth = 1 - Math.exp(-9.0 * dt);
+      const lookSmooth = 1 - Math.exp(-13 * dt);
+      desiredOffset.copy(desiredCamPos).sub(state.position);
+      desiredLookOffset.copy(desiredCamLook).sub(state.position);
+      camOffset.lerp(desiredOffset, posSmooth);
+      lookOffset.lerp(desiredLookOffset, lookSmooth);
+      camPos.copy(state.position).add(camOffset);
+      camLook.copy(state.position).add(lookOffset);
       camera.up.set(0, 1, 0);
     }
 

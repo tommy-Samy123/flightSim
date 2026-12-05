@@ -151,28 +151,31 @@ export const AIRCRAFT_SPECS = {
     id: 'jet',
     name: 'Viper-X Interceptor',
     role: 'Tactical Fighter Jet',
-    badge: 'JET · ±80° HUD',
-    description: 'High-agility swept-wing fighter with ±80° pitch HUD, 60° combat flaps, and high-thrust twin turbines.',
-    stats: { speed: 98, mobility: 96, water: 20, flaps: 95 },
-    mass: 1850,
-    maxStaticThrust: 17600,
-    thrustSpeedLimit: 260,
+    badge: 'JET · 1200 KTS',
+    description: 'Twin-tail swept delta fighter capable of 800 KTS level, 1200 KTS dive, full 360° loops/inverted flight, ±80° HUD, and 60° flaps.',
+    stats: { speed: 100, mobility: 98, water: 20, flaps: 95 },
+    mass: 2850,
+    maxStaticThrust: 37500,
+    thrustSpeedLimit: 1030, // Gentle taper: ~22,500 N at 800 KTS & 1200 KTS
+    minThrustFactor: 0.6,
+    baseCd0: 0.0106,        // Tuned for ~800 KTS (411.5 m/s) level & ~1200 KTS (617 m/s) steep dive
+    allowAerobatics: true,  // Full inverted flight & 360° loops without auto-level fighting pilot
     wingArea: 20.5,
-    flapSteps: [0, 20, 45, 60], // Higher flaps up to 60 deg
-    flapLiftGain: 0.56,
-    flapDragGain: 0.068,
-    baseCl: 0.16,
-    clSlope: 3.35,
-    minCl: -1.15,
-    maxCl: 1.85,
-    criticalAoa: 0.42, // ~24 deg high-alpha maneuverability
-    stallSpeedBase: 25.0,
-    pitchRateMax: 0.96,
-    rollRateMax: 1.88,
-    yawRateMax: 0.58,
-    steerRateMax: 0.68,
-    rateResponsiveness: 11.5,
-    maxHudPitchDeg: 80, // HUD pitch ladder spans +-80 deg
+    flapSteps: [0, 20, 45, 60],
+    flapLiftGain: 0.62,
+    flapDragGain: 0.075,
+    baseCl: 0.01,           // Symmetric supersonic airfoil: flies level near 0 deg AoA at 800 KTS!
+    clSlope: 3.45,
+    minCl: -1.75,           // Strong inverted lift for sustained upside-down flight
+    maxCl: 1.9,
+    criticalAoa: 0.46,      // ~26 deg high-alpha maneuverability
+    stallSpeedBase: 16.0,
+    pitchRateMax: 1.35,     // Fast crisp loops (~77 deg/s)
+    rollRateMax: 2.55,      // Fast crisp aileron rolls (~146 deg/s)
+    yawRateMax: 0.68,
+    steerRateMax: 0.72,
+    rateResponsiveness: 14.0,
+    maxHudPitchDeg: 80,
     gearHeight: 1.24,
     bellyClearance: 0.52,
     hasFloats: false,
@@ -188,33 +191,33 @@ export const AIRCRAFT_SPECS = {
     landBounceMps: 2.35,
     landHardCrashMps: 5.8,
     leftWingProbes: [
-      new THREE.Vector3(-3.0, 0.0, 0.35),
-      new THREE.Vector3(-5.05, 0.0, 0.95),
+      new THREE.Vector3(-2.6, -0.02, 0.55),
+      new THREE.Vector3(-4.85, -0.02, 1.35),
     ],
     rightWingProbes: [
-      new THREE.Vector3(3.0, 0.0, 0.35),
-      new THREE.Vector3(5.05, 0.0, 0.95),
+      new THREE.Vector3(2.6, -0.02, 0.55),
+      new THREE.Vector3(4.85, -0.02, 1.35),
     ],
     leftHTailProbes: [
-      new THREE.Vector3(-1.35, 0.04, 4.75),
-      new THREE.Vector3(-1.85, 0.04, 4.95),
+      new THREE.Vector3(-1.35, 0.02, 4.65),
+      new THREE.Vector3(-1.95, 0.02, 4.95),
     ],
     rightHTailProbes: [
-      new THREE.Vector3(1.35, 0.04, 4.75),
-      new THREE.Vector3(1.85, 0.04, 4.95),
+      new THREE.Vector3(1.35, 0.02, 4.65),
+      new THREE.Vector3(1.95, 0.02, 4.95),
     ],
     vTailProbes: [
-      new THREE.Vector3(0, 1.35, 4.75),
-      new THREE.Vector3(0, 1.82, 4.95),
+      new THREE.Vector3(-0.92, 1.25, 4.55),
+      new THREE.Vector3(0.92, 1.25, 4.55),
     ],
-    ventralTailProbe: new THREE.Vector3(0, -0.28, 4.6),
+    ventralTailProbe: new THREE.Vector3(0, -0.26, 4.45),
     bodyCrashProbes: [
       { label: 'TOP', local: new THREE.Vector3(0, 0.78, -0.5), isBelly: false },
-      { label: 'LEFT SIDE', local: new THREE.Vector3(-0.68, 0.0, 0.0), isBelly: false },
-      { label: 'RIGHT SIDE', local: new THREE.Vector3(0.68, 0.0, 0.0), isBelly: false },
-      { label: 'NOSE', local: new THREE.Vector3(0, -0.04, -3.75), isBelly: false },
-      { label: 'BELLY', local: new THREE.Vector3(0, -0.5, -1.2), isBelly: true },
-      { label: 'BELLY', local: new THREE.Vector3(0, -0.5, 1.2), isBelly: true },
+      { label: 'LEFT SIDE', local: new THREE.Vector3(-0.72, 0.0, 0.0), isBelly: false },
+      { label: 'RIGHT SIDE', local: new THREE.Vector3(0.72, 0.0, 0.0), isBelly: false },
+      { label: 'NOSE', local: new THREE.Vector3(0, -0.04, -3.95), isBelly: false },
+      { label: 'BELLY', local: new THREE.Vector3(0, -0.48, -1.2), isBelly: true },
+      { label: 'BELLY', local: new THREE.Vector3(0, -0.48, 1.2), isBelly: true },
     ],
   },
 };
