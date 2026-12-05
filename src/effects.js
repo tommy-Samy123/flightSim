@@ -78,13 +78,13 @@ export function createEffectsManager(scene) {
     }
   }
 
-  function spawnWingClip(side, worldPos, worldQuat, aircraftVel) {
-    spawnDetachedAssembly(createDetachedWingMesh(side), worldPos, worldQuat, aircraftVel, side);
+  function spawnWingClip(side, worldPos, worldQuat, aircraftVel, aircraftType = 'cessna') {
+    spawnDetachedAssembly(createDetachedWingMesh(side, aircraftType), worldPos, worldQuat, aircraftVel, side);
   }
 
-  function spawnTailClip(part, worldPos, worldQuat, aircraftVel) {
+  function spawnTailClip(part, worldPos, worldQuat, aircraftVel, aircraftType = 'cessna') {
     const sideHint = part === 'leftHStab' ? -1 : part === 'rightHStab' ? 1 : 0.4;
-    spawnDetachedAssembly(createDetachedTailMesh(part), worldPos, worldQuat, aircraftVel, sideHint);
+    spawnDetachedAssembly(createDetachedTailMesh(part, aircraftType), worldPos, worldQuat, aircraftVel, sideHint);
   }
 
   function spawnWaterSplash(worldPos, aircraftVel, heavy = false) {

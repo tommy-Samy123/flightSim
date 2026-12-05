@@ -1,12 +1,14 @@
+import { AIRCRAFT_ORDER, AIRCRAFT_SPECS } from './aircraftSpecs.js';
+
 const PITCH_PX_PER_DEG = 2.6;
-const LADDER_ANGLES = [30, 25, 20, 15, 10, 5, -5, -10, -15, -20, -25, -30];
 const BANK_ANGLES = [-30, -25, -20, -15, -10, -5, 0, 5, 10, 15, 20, 25, 30];
 
-function buildPitchLadder(container) {
+function buildPitchLadder(container, maxDeg = 30) {
   if (!container) return;
   container.replaceChildren();
 
-  for (const deg of LADDER_ANGLES) {
+  for (let deg = maxDeg; deg >= -maxDeg; deg -= 5) {
+    if (deg === 0) continue;
     const isMajor = deg % 10 === 0;
     const rung = document.createElement('div');
     rung.className = `pitch-rung ${isMajor ? 'major' : 'minor'}`;
@@ -23,7 +25,6 @@ function buildPitchLadder(container) {
       rightLabel.textContent = labelText;
       rung.append(leftLabel, bar, rightLabel);
     } else {
-      // Unlabeled 5°/15°/25° ticks keep the moving circle uncluttered
       rung.appendChild(bar);
     }
 
@@ -52,7 +53,6 @@ function buildBankScale(svgGroup) {
     line.setAttribute('stroke-width', isMajor ? '1.35' : '0.85');
     svgGroup.appendChild(line);
 
-    // Label 15° and 30° only so bezel stays clean and legible
     if (Math.abs(deg) === 15 || Math.abs(deg) === 30) {
       const rText = rOuter + 6.5;
       const text = document.createElementNS(ns, 'text');
@@ -65,7 +65,59 @@ function buildBankScale(svgGroup) {
   }
 }
 
+function buildHangarCards(container, onSelect) {
+  if (!container) return new Map();
+  container.replaceChildren();
+  const cardMap = new Map();
+
+  for (const id of AIRCRAFT_ORDER) {
+    const spec = AIRCRAFT_SPECS[id];
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'hangar-card';
+    btn.dataset.aircraft = id;
+
+    const statEntries = [
+      ['SPEED', spec.stats.speed],
+      ['MOBILITY', spec.stats.mobility],
+      ['WATER OPS', spec.stats.water],
+      ['FLAPS', spec.stats.flaps],
+    ];
+
+    const statsHtml = statEntries
+      .map(
+        ([label, val]) => `
+        <div class="hangar-stat">
+          <span class="hangar-stat-label">${label}</span>
+          <div class="hangar-stat-bar">
+            <div class="hangar-stat-fill" style="width:${val}%"></div>
+          </div>
+        </div>`
+      )
+      .join('');
+
+    btn.innerHTML = `
+      <div class="hangar-card-top">
+        <span class="hangar-card-name">${spec.name}</span>
+        <span class="hangar-card-badge">${spec.badge}</span>
+      </div>
+      <div class="hangar-card-role">${spec.role}</div>
+      <p class="hangar-card-desc">${spec.description}</p>
+      <div class="hangar-stats">${statsHtml}</div>
+    `;
+
+    btn.addEventListener('click', () => onSelect?.(id));
+    container.appendChild(btn);
+    cardMap.set(id, btn);
+  }
+
+  return cardMap;
+}
+
 export function createHud({
+  onHangarClick,
+  onSelectAircraft,
+  onLaunchHangar,
   onCameraClick,
   onResetCamClick,
   onMouseModeClick,
@@ -74,6 +126,7 @@ export function createHud({
 }) {
   const els = {
     engineLed: document.getElementById('engine-led'),
+    annunciators: document.getElementById('annunciators'),
     annFlightMode: document.getElementById('ann-flight-mode'),
     annStall: document.getElementById('ann-stall'),
     annGear: document.getElementById('ann-gear'),
@@ -104,6 +157,7 @@ export function createHud({
     bankTicks: document.getElementById('bank-ticks'),
     bankPointer: document.getElementById('bank-pointer'),
     valAttitude: document.getElementById('val-attitude'),
+    btnHangar: document.getElementById('btn-hangar'),
     btnCamera: document.getElementById('btn-camera'),
     btnResetCam: document.getElementById('btn-reset-cam'),
     btnMouseMode: document.getElementById('btn-mouse-mode'),
@@ -113,15 +167,32 @@ export function createHud({
     btnCloseHelp: document.getElementById('btn-close-help'),
     controlsPanel: document.getElementById('controls-panel'),
     hudBottom: document.querySelector('.hud-bottom'),
+    hangarOverlay: document.getElementById('hangar-overlay'),
+    hangarCards: document.getElementById('hangar-cards'),
+    btnHangarFly: document.getElementById('btn-hangar-fly'),
   };
 
-  buildPitchLadder(els.pitchLadder);
+  let currentLadderMax = 30;
+  let currentCameraLabel = 'CHASE';
+  let isHangarOpen = true;
+
+  buildPitchLadder(els.pitchLadder, currentLadderMax);
   buildBankScale(els.bankTicks);
+  const hangarCardMap = buildHangarCards(els.hangarCards, onSelectAircraft);
+
+  function syncBottomVisibility() {
+    const hideBottom = isHangarOpen || currentCameraLabel === 'COCKPIT';
+    els.hudBottom?.classList.toggle('hidden', hideBottom);
+    els.annunciators?.classList.toggle('hidden', isHangarOpen);
+  }
 
   function toggleHelp() {
+    if (isHangarOpen) return;
     els.controlsPanel.classList.toggle('hidden');
   }
 
+  els.btnHangar.addEventListener('click', () => onHangarClick?.());
+  els.btnHangarFly.addEventListener('click', () => onLaunchHangar?.());
   els.btnCamera.addEventListener('click', () => onCameraClick?.());
   els.btnResetCam.addEventListener('click', () => onResetCamClick?.());
   els.btnMouseMode.addEventListener('click', () => onMouseModeClick?.());
@@ -133,11 +204,26 @@ export function createHud({
 
   return {
     toggleHelp,
+    setHangarOpen(open) {
+      isHangarOpen = open;
+      els.hangarOverlay.classList.toggle('hidden', !open);
+      els.btnHangar.classList.toggle('active', open);
+      if (open) {
+        els.controlsPanel.classList.add('hidden');
+        els.crashBanner.classList.add('hidden');
+      }
+      syncBottomVisibility();
+    },
+    setSelectedAircraft(type) {
+      for (const [id, card] of hangarCardMap.entries()) {
+        card.classList.toggle('selected', id === type);
+      }
+    },
     setCameraLabel(label) {
+      currentCameraLabel = label;
       els.btnCamera.textContent = `CAM: ${label}`;
       els.btnResetCam.classList.toggle('hidden', label !== 'WIDE' && label !== 'COCKPIT');
-      // In first-person cockpit, flight HUD is mapped onto the 3D left PFD panel instead of 2D UI
-      els.hudBottom?.classList.toggle('hidden', label === 'COCKPIT');
+      syncBottomVisibility();
     },
     setMouseModeLabel(locked) {
       els.btnMouseMode.textContent = locked ? 'MOUSE: LOCKED' : 'MOUSE: FREE';
@@ -148,6 +234,14 @@ export function createHud({
       els.btnInvertY.classList.toggle('active', inverted);
     },
     update(state) {
+      if (isHangarOpen) return;
+
+      const targetMax = state.maxHudPitchDeg || 30;
+      if (targetMax !== currentLadderMax) {
+        currentLadderMax = targetMax;
+        buildPitchLadder(els.pitchLadder, currentLadderMax);
+      }
+
       els.valIas.textContent = String(state.airspeedKnots);
       els.valAlt.textContent = String(state.altitudeFeet);
 
@@ -163,17 +257,22 @@ export function createHud({
       els.throttleFill.style.width = `${thrPct}%`;
       els.valRpm.textContent = String(Math.round(state.rpm));
 
-      // Engine state
       els.engineLed.classList.toggle('running', state.engineOn);
       els.valEngine.textContent = state.engineOn ? 'ON' : 'OFF';
       els.valEngine.className = `sys-state ${state.engineOn ? 'active' : 'off'}`;
 
-      // Flaps state
       const flapStep = state.targetFlapAngle;
-      els.valFlaps.textContent = flapStep === 0 ? 'UP 0°' : flapStep === 15 ? 'T/O 15°' : 'LDG 35°';
+      const maxFlap = state.flapSteps ? state.flapSteps[state.flapSteps.length - 1] : 35;
+      els.valFlaps.textContent =
+        flapStep === 0
+          ? 'UP 0°'
+          : flapStep === maxFlap
+            ? `FULL ${flapStep}°`
+            : flapStep === 15
+              ? 'T/O 15°'
+              : `FLAP ${flapStep}°`;
       els.valFlaps.className = `sys-state ${flapStep > 0 ? 'warn' : ''}`;
 
-      // Gear state
       const inTransit = Math.abs(state.gearDeploy - (state.gearDown ? 1 : 0)) > 0.03;
       if (inTransit) {
         els.valGear.textContent = 'TRANSIT';
@@ -186,7 +285,6 @@ export function createHud({
         els.valGear.className = 'sys-state off';
       }
 
-      // Annunciators
       if (state.crashed) {
         els.annFlightMode.textContent = 'DESTROYED';
         els.annFlightMode.classList.remove('airborne');
@@ -245,13 +343,12 @@ export function createHud({
           : state.crashReason || 'AIRFRAME IMPACT';
       }
 
-      // Virtual Yoke Dot (max 59px radius inside 140px ring)
       const yokeX = state.rollInput * 59;
       const yokeY = state.pitchInput * 59;
       els.yokeDot.style.transform = `translate(${yokeX.toFixed(1)}px, ${yokeY.toFixed(1)}px)`;
 
-      // Calibrated Artificial Horizon (5° to 30° increments, scrolls inside circle)
-      const pitchShift = Math.max(-92, Math.min(92, state.pitchDeg * PITCH_PX_PER_DEG));
+      const maxShift = currentLadderMax * PITCH_PX_PER_DEG + 14;
+      const pitchShift = Math.max(-maxShift, Math.min(maxShift, state.pitchDeg * PITCH_PX_PER_DEG));
       els.horizonBall.style.transform = `rotate(${state.rollDeg.toFixed(1)}deg) translateY(${pitchShift.toFixed(1)}px)`;
 
       if (els.bankPointer) {
@@ -259,7 +356,7 @@ export function createHud({
       }
 
       const pRound = Math.round(state.pitchDeg);
-      const rRound = Math.round(-state.rollDeg); // positive = right bank
+      const rRound = Math.round(-state.rollDeg);
       const pSign = pRound > 0 ? '+' : '';
       const rDir = rRound > 0 ? 'R' : rRound < 0 ? 'L' : '';
       els.valAttitude.textContent = `P ${pSign}${pRound}° · B ${rDir}${Math.abs(rRound)}°`;

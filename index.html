@@ -39,6 +39,7 @@
     </div>
 
     <div class="toolbar-actions">
+      <button type="button" class="hud-btn" id="btn-hangar" title="Open Hangar">HANGAR</button>
       <button type="button" class="hud-btn" id="btn-camera" title="Cycle Camera (C)">CAM: CHASE</button>
       <button type="button" class="hud-btn hidden" id="btn-reset-cam" title="Reset Camera View (Space)">RESET CAM</button>
       <button type="button" class="hud-btn" id="btn-mouse-mode" title="Toggle Mouse Lock (L)">MOUSE: FREE</button>
@@ -134,6 +135,20 @@
     <div class="crash-reason" id="crash-reason">AIRFRAME IMPACT</div>
     <button type="button" class="hud-btn crash-reset-btn" id="btn-crash-reset">RESET TO RUNWAY [R]</button>
   </div>
+
+  <!-- Hangar Aircraft Selection Overlay -->
+  <section class="hangar-overlay" id="hangar-overlay" aria-label="Aircraft Hangar">
+    <div class="hangar-panel">
+      <div class="hangar-header">
+        <div>
+          <div class="hangar-eyebrow">KSKY · HANGAR BAY</div>
+          <h1 class="hangar-title">SELECT YOUR AIRCRAFT</h1>
+        </div>
+        <button type="button" class="hud-btn hangar-fly-btn" id="btn-hangar-fly">LAUNCH FLIGHT</button>
+      </div>
+      <div class="hangar-cards" id="hangar-cards"></div>
+    </div>
+  </section>
 
   <!-- Collapsible Controls Reference -->
   <aside class="controls-panel" id="controls-panel">

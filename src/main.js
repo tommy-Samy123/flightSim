@@ -45,12 +45,14 @@ function init() {
 
   // World, Aircraft, Physics, Effects
   const world = createWorld(scene);
-  const aircraft = createAircraft();
+  let selectedAircraftType = 'cessna';
+  let aircraft = createAircraft(selectedAircraftType);
   scene.add(aircraft.mesh);
 
-  const physics = createFlightPhysics();
+  const physics = createFlightPhysics(selectedAircraftType);
   const effects = createEffectsManager(scene);
 
+  let hangarOpen = true;
   let cameraModeIndex = 0;
   const DEFAULT_WIDE_YAW = 0.34;
   const DEFAULT_WIDE_PITCH = 0.22;
@@ -102,7 +104,36 @@ function init() {
     snapCamera();
   }
 
+  function selectAircraft(type) {
+    if (type === selectedAircraftType && aircraft.type === type) return;
+    selectedAircraftType = type;
+    scene.remove(aircraft.mesh);
+    aircraft = createAircraft(type);
+    scene.add(aircraft.mesh);
+    physics.setAircraftType(type);
+    hud.setSelectedAircraft(type);
+    resetSimulation();
+  }
+
+  function setHangarOpen(open) {
+    hangarOpen = open;
+    hud.setHangarOpen(open);
+    if (!open) {
+      resetSimulation();
+    } else {
+      controls.resetStick();
+      effects.clear();
+      physics.reset();
+      aircraft.mesh.position.copy(physics.state.position);
+      aircraft.mesh.quaternion.copy(physics.state.quaternion);
+      aircraft.updateVisuals(physics.state, 0, 0);
+    }
+  }
+
   const hud = createHud({
+    onHangarClick: () => setHangarOpen(!hangarOpen),
+    onSelectAircraft: selectAircraft,
+    onLaunchHangar: () => setHangarOpen(false),
     onCameraClick: cycleCamera,
     onResetCamClick: resetActiveCameraView,
     onMouseModeClick: () => controls.togglePointerLock(),
@@ -115,26 +146,40 @@ function init() {
 
   const controls = createControls({
     canvas,
-    onToggleEngine: () => physics.toggleEngine(),
-    onCycleFlaps: () => physics.cycleFlaps(),
-    onToggleGear: () => physics.toggleGear(),
-    onCycleCamera: cycleCamera,
-    onResetWideCamera: resetActiveCameraView,
-    onReset: resetSimulation,
+    onToggleEngine: () => !hangarOpen && physics.toggleEngine(),
+    onCycleFlaps: () => !hangarOpen && physics.cycleFlaps(),
+    onToggleGear: () => !hangarOpen && physics.toggleGear(),
+    onCycleCamera: () => !hangarOpen && cycleCamera(),
+    onResetWideCamera: () => !hangarOpen && resetActiveCameraView(),
+    onReset: () => !hangarOpen && resetSimulation(),
     onToggleHelp: () => hud.toggleHelp(),
     onPointerLockChange: (locked) => hud.setMouseModeLabel(locked),
   });
 
   hud.setCameraLabel(CAMERA_MODES[cameraModeIndex]);
+  hud.setSelectedAircraft(selectedAircraftType);
+  hud.setHangarOpen(hangarOpen);
 
   function cycleCamera() {
     cameraModeIndex = (cameraModeIndex + 1) % CAMERA_MODES.length;
     hud.setCameraLabel(CAMERA_MODES[cameraModeIndex]);
   }
 
-  function computeCameraTargets() {
+  function computeCameraTargets(elapsed = 0) {
     const { position, quaternion, crashed, sinking } = physics.state;
     const mode = CAMERA_MODES[cameraModeIndex];
+
+    if (hangarOpen) {
+      const angle = elapsed * 0.28 + 0.65;
+      const dist = 13.5;
+      desiredCamPos.set(
+        position.x + Math.sin(angle) * dist,
+        position.y + 2.8,
+        position.z + Math.cos(angle) * dist
+      );
+      desiredCamLook.set(position.x, position.y - 1.35, position.z);
+      return;
+    }
 
     if (crashed || sinking) {
       // External site view above water/terrain so explosions & sinking remain clearly visible
@@ -145,7 +190,7 @@ function init() {
 
     if (mode === 'COCKPIT') {
       const eyeY = 0.5;
-      const eyeZ = -0.26;
+      const eyeZ = selectedAircraftType === 'jet' ? -0.35 : -0.26;
       const cosP = Math.cos(cockpitPitch);
       const lookX = Math.sin(cockpitYaw) * cosP * 30;
       const lookY = eyeY + Math.sin(cockpitPitch) * 30;
@@ -191,13 +236,15 @@ function init() {
     const elapsed = clock.elapsedTime;
 
     const input = controls.update(dt);
-    physics.step(dt, input);
+    if (!hangarOpen) {
+      physics.step(dt, input);
+    }
 
     const mode = CAMERA_MODES[cameraModeIndex];
-    if (mode === 'WIDE') {
+    if (!hangarOpen && mode === 'WIDE') {
       wideYaw += input.camPanX * 1.55 * dt;
       widePitch = Math.max(-0.22, Math.min(1.25, widePitch + input.camPanY * 1.15 * dt));
-    } else if (mode === 'COCKPIT') {
+    } else if (!hangarOpen && mode === 'COCKPIT') {
       cockpitYaw = Math.max(-2.25, Math.min(2.25, cockpitYaw + input.camPanX * 1.85 * dt));
       cockpitPitch = Math.max(-0.48, Math.min(0.65, cockpitPitch + input.camPanY * 1.25 * dt));
     }
@@ -210,11 +257,11 @@ function init() {
     for (const ev of events) {
       if (ev.type === 'wingClip') {
         aircraft.getWingWorldTransform(ev.side, wingPosTemp, wingQuatTemp);
-        effects.spawnWingClip(ev.side, wingPosTemp, wingQuatTemp, state.velocity);
+        effects.spawnWingClip(ev.side, wingPosTemp, wingQuatTemp, state.velocity, aircraft.type);
         cameraShake = Math.max(cameraShake, 0.35);
       } else if (ev.type === 'tailClip') {
         aircraft.getTailWorldTransform(ev.part, wingPosTemp, wingQuatTemp);
-        effects.spawnTailClip(ev.part, wingPosTemp, wingQuatTemp, state.velocity);
+        effects.spawnTailClip(ev.part, wingPosTemp, wingQuatTemp, state.velocity, aircraft.type);
         cameraShake = Math.max(cameraShake, 0.28);
       } else if (ev.type === 'waterSplash') {
         effects.spawnWaterSplash(ev.position, ev.velocity, ev.heavy);
@@ -236,8 +283,8 @@ function init() {
     sunLight.target.position.copy(state.position);
 
     // Smooth camera tracking (tight in cockpit, damped external in chase/wide)
-    computeCameraTargets();
-    if (mode === 'COCKPIT' && !state.crashed && !state.sinking) {
+    computeCameraTargets(elapsed);
+    if (!hangarOpen && mode === 'COCKPIT' && !state.crashed && !state.sinking) {
       camPos.copy(desiredCamPos);
       camLook.copy(desiredCamLook);
       camera.up.set(0, 1, 0).applyQuaternion(state.quaternion);

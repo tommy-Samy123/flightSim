@@ -28,40 +28,42 @@ export function createCockpitPfdDisplay() {
     ctx.clip();
 
     // Rotate & shift artificial horizon inside central display
+    const maxPitch = state.maxHudPitchDeg || 30;
+    const maxShift = maxPitch * PX_PER_DEG + 24;
     ctx.save();
     ctx.translate(CX, CY);
     ctx.rotate((state.rollDeg * Math.PI) / 180);
-    const pitchShift = Math.max(-130, Math.min(130, state.pitchDeg * PX_PER_DEG));
+    const pitchShift = Math.max(-maxShift, Math.min(maxShift, state.pitchDeg * PX_PER_DEG));
     ctx.translate(0, pitchShift);
 
-    // Sky & Ground
-    const skyGrad = ctx.createLinearGradient(0, -260, 0, 0);
+    // Sky & Ground (oversized to support up to ±80° jet pitch)
+    const skyGrad = ctx.createLinearGradient(0, -420, 0, 0);
     skyGrad.addColorStop(0, '#0369a1');
     skyGrad.addColorStop(1, '#38bdf8');
     ctx.fillStyle = skyGrad;
-    ctx.fillRect(-260, -280, 520, 280);
+    ctx.fillRect(-320, -480, 640, 480);
 
-    const gndGrad = ctx.createLinearGradient(0, 0, 0, 260);
+    const gndGrad = ctx.createLinearGradient(0, 0, 0, 420);
     gndGrad.addColorStop(0, '#78350f');
     gndGrad.addColorStop(1, '#451a03');
     ctx.fillStyle = gndGrad;
-    ctx.fillRect(-260, 0, 520, 280);
+    ctx.fillRect(-320, 0, 640, 480);
 
     // Horizon line
     ctx.strokeStyle = '#f8fafc';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.moveTo(-240, 0);
-    ctx.lineTo(240, 0);
+    ctx.moveTo(-260, 0);
+    ctx.lineTo(260, 0);
     ctx.stroke();
 
-    // Pitch ladder (5° to 30° increments, labels on 10°/20°/30°)
+    // Pitch ladder (5° increments up to ±maxPitch)
     ctx.font = '700 12px Consolas, monospace';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#f8fafc';
     ctx.strokeStyle = 'rgba(248, 250, 252, 0.9)';
 
-    for (let deg = -30; deg <= 30; deg += 5) {
+    for (let deg = -maxPitch; deg <= maxPitch; deg += 5) {
       if (deg === 0) continue;
       const y = -deg * PX_PER_DEG;
       const isMajor = deg % 10 === 0;
