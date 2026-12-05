@@ -1,4 +1,4 @@
-const PITCH_PX_PER_DEG = 1.15;
+const PITCH_PX_PER_DEG = 2.6;
 const LADDER_ANGLES = [30, 25, 20, 15, 10, 5, -5, -10, -15, -20, -25, -30];
 const BANK_ANGLES = [-30, -25, -20, -15, -10, -5, 0, 5, 10, 15, 20, 25, 30];
 
@@ -12,15 +12,21 @@ function buildPitchLadder(container) {
     rung.className = `pitch-rung ${isMajor ? 'major' : 'minor'}`;
     rung.style.top = `calc(50% - ${(deg * PITCH_PX_PER_DEG).toFixed(1)}px)`;
 
-    const labelText = deg > 0 ? `+${deg}` : String(deg);
-    const leftLabel = document.createElement('span');
-    leftLabel.textContent = labelText;
     const bar = document.createElement('div');
     bar.className = 'rung-bar';
-    const rightLabel = document.createElement('span');
-    rightLabel.textContent = labelText;
 
-    rung.append(leftLabel, bar, rightLabel);
+    if (isMajor) {
+      const labelText = deg > 0 ? `+${deg}` : String(deg);
+      const leftLabel = document.createElement('span');
+      leftLabel.textContent = labelText;
+      const rightLabel = document.createElement('span');
+      rightLabel.textContent = labelText;
+      rung.append(leftLabel, bar, rightLabel);
+    } else {
+      // Unlabeled 5°/15°/25° ticks keep the moving circle uncluttered
+      rung.appendChild(bar);
+    }
+
     container.appendChild(rung);
   }
 }
@@ -29,25 +35,26 @@ function buildBankScale(svgGroup) {
   if (!svgGroup) return;
   const ns = 'http://www.w3.org/2000/svg';
   svgGroup.replaceChildren();
-  const cx = 68;
-  const cy = 68;
-  const rInnerBase = 51;
+  const cx = 70;
+  const cy = 70;
+  const rInnerBase = 53;
 
   for (const deg of BANK_ANGLES) {
     const isMajor = deg % 10 === 0;
     const rad = ((deg - 90) * Math.PI) / 180;
-    const rOuter = deg === 0 ? rInnerBase + 6.5 : isMajor ? rInnerBase + 5.5 : rInnerBase + 3.5;
+    const rOuter = deg === 0 ? rInnerBase + 6.5 : isMajor ? rInnerBase + 5.5 : rInnerBase + 3.2;
 
     const line = document.createElementNS(ns, 'line');
     line.setAttribute('x1', (cx + Math.cos(rad) * rInnerBase).toFixed(2));
     line.setAttribute('y1', (cy + Math.sin(rad) * rInnerBase).toFixed(2));
     line.setAttribute('x2', (cx + Math.cos(rad) * rOuter).toFixed(2));
     line.setAttribute('y2', (cy + Math.sin(rad) * rOuter).toFixed(2));
-    line.setAttribute('stroke-width', isMajor ? '1.4' : '0.9');
+    line.setAttribute('stroke-width', isMajor ? '1.35' : '0.85');
     svgGroup.appendChild(line);
 
-    if (isMajor && deg !== 0) {
-      const rText = rOuter + 5.5;
+    // Label 15° and 30° only so bezel stays clean and legible
+    if (Math.abs(deg) === 15 || Math.abs(deg) === 30) {
+      const rText = rOuter + 6.5;
       const text = document.createElementNS(ns, 'text');
       text.setAttribute('class', 'bank-tick-label');
       text.setAttribute('x', (cx + Math.cos(rad) * rText).toFixed(2));
@@ -216,17 +223,17 @@ export function createHud({
         els.crashReason.textContent = state.crashReason || 'AIRFRAME IMPACT';
       }
 
-      // Virtual Yoke Dot (max 58px radius inside 136px ring)
-      const yokeX = state.rollInput * 58;
-      const yokeY = state.pitchInput * 58;
+      // Virtual Yoke Dot (max 59px radius inside 140px ring)
+      const yokeX = state.rollInput * 59;
+      const yokeY = state.pitchInput * 59;
       els.yokeDot.style.transform = `translate(${yokeX.toFixed(1)}px, ${yokeY.toFixed(1)}px)`;
 
-      // Calibrated Artificial Horizon (5° to 30° increments in pitch & roll)
-      const pitchShift = Math.max(-50, Math.min(50, state.pitchDeg * PITCH_PX_PER_DEG));
+      // Calibrated Artificial Horizon (5° to 30° increments, scrolls inside circle)
+      const pitchShift = Math.max(-92, Math.min(92, state.pitchDeg * PITCH_PX_PER_DEG));
       els.horizonBall.style.transform = `rotate(${state.rollDeg.toFixed(1)}deg) translateY(${pitchShift.toFixed(1)}px)`;
 
       if (els.bankPointer) {
-        els.bankPointer.setAttribute('transform', `rotate(${state.rollDeg.toFixed(1)} 68 68)`);
+        els.bankPointer.setAttribute('transform', `rotate(${state.rollDeg.toFixed(1)} 70 70)`);
       }
 
       const pRound = Math.round(state.pitchDeg);
