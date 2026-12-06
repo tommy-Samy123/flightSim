@@ -2,6 +2,16 @@
 
 An MSFS-inspired, low-poly 3D web flight simulator built with Three.js and vanilla ES Modules (zero build step required).
 
+## Screenshots
+
+| Runway 36 (`KSKY`) | In-Flight Chase View |
+|---|---|
+| ![Runway 36 Takeoff Ready](screenshots/runway.png) | ![In-Flight Chase View](screenshots/chase-flight.png) |
+
+| Cockpit View & Live PFD | Wide Exterior View |
+|---|---|
+| ![Cockpit View](screenshots/cockpit.png) | ![Wide Exterior View](screenshots/wide-flight.png) |
+
 ## Features (Phase 1 Foundation)
 - **Aircraft**: Low-poly general aviation plane with spinning propeller/blur disc, animated ailerons, elevator, rudder, 3-stage flaps (`0° / 15° / 35°`), retractable landing gear, and navigation/strobe lights.
 - **Airport & Runway (`KSKY · RWY 36`)**: Asphalt runway with threshold markings, centerline dashes, runway edge lights, PAPI lights, taxiway, apron, ATC tower with rotating radar, hangars, terminal, and animated windsock.
