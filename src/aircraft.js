@@ -10,16 +10,16 @@ function createMaterials(type = 'cessna') {
 
   return {
     bodyPrimary: new THREE.MeshStandardMaterial({
-      color: isRoadster ? 0xdc2626 : isJet ? 0x64748b : 0xf8fafc,
+      color: isRoadster ? 0xf8fafc : isJet ? 0x64748b : 0xf8fafc,
       flatShading: true,
-      roughness: isRoadster ? 0.25 : isJet ? 0.38 : 0.45,
-      metalness: isRoadster ? 0.42 : isJet ? 0.35 : 0.1,
+      roughness: isRoadster ? 0.22 : isJet ? 0.38 : 0.45,
+      metalness: isRoadster ? 0.24 : isJet ? 0.35 : 0.1,
     }),
     accentMain: new THREE.MeshStandardMaterial({
-      color: isRoadster ? 0x111827 : isJet ? 0x0ea5e9 : isSeaplane ? 0x0d9488 : 0x0284c7,
+      color: isRoadster ? 0x475569 : isJet ? 0x0ea5e9 : isSeaplane ? 0x0d9488 : 0x0284c7,
       flatShading: true,
-      roughness: 0.4,
-      metalness: 0.18,
+      roughness: isRoadster ? 0.38 : 0.4,
+      metalness: isRoadster ? 0.32 : 0.18,
     }),
     accentSecondary: new THREE.MeshStandardMaterial({
       color: isJet ? 0xf97316 : isSeaplane ? 0xfacc15 : 0xf59e0b,
@@ -396,7 +396,7 @@ export function createAircraft(type = 'cessna') {
     tire.castShadow = true;
     const hub = new THREE.Mesh(
       new THREE.CylinderGeometry(radius * 0.56, radius * 0.56, width + 0.02, 10),
-      isRoadster ? mats.interiorTrim : mats.bodyPrimary
+      isRoadster ? mats.accentMain : mats.bodyPrimary
     );
     hub.rotation.z = Math.PI / 2;
     wheelGroup.add(tire, hub);
@@ -563,6 +563,47 @@ export function createAircraft(type = 'cessna') {
       thrusters.push(plume);
     }
 
+    // 4 Bottom VTOL Air Thruster Pods (Q ascend / hover)
+    const vtolBottomPlumes = [];
+    for (const [bx, bz] of [[-0.68, -1.2], [0.68, -1.2], [-0.7, 1.2], [0.7, 1.2]]) {
+      const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.1, 8), mats.accentMain);
+      pod.position.set(bx, -0.34, bz);
+      root.add(pod);
+
+      const bMat = new THREE.MeshBasicMaterial({
+        color: 0xbae6fd,
+        transparent: true,
+        opacity: 0,
+      });
+      const bPlume = new THREE.Mesh(new THREE.ConeGeometry(0.14, 1.15, 8), bMat);
+      bPlume.rotation.x = Math.PI;
+      bPlume.position.set(bx, -0.92, bz);
+      root.add(bPlume);
+      vtolBottomPlumes.push(bPlume);
+    }
+
+    // 4 Side VTOL Attitude Air Thrusters (left & right side skirts)
+    const vtolSidePlumes = [];
+    for (const side of [-1, 1]) {
+      for (const sz of [-0.85, 0.85]) {
+        const port = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.08, 8), mats.accentMain);
+        port.rotation.z = side * (Math.PI / 2);
+        port.position.set(side * 1.03, -0.1, sz);
+        root.add(port);
+
+        const sMat = new THREE.MeshBasicMaterial({
+          color: 0x7dd3fc,
+          transparent: true,
+          opacity: 0,
+        });
+        const sPlume = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.72, 8), sMat);
+        sPlume.rotation.z = -side * (Math.PI / 2);
+        sPlume.position.set(side * 1.4, -0.1, sz);
+        root.add(sPlume);
+        vtolSidePlumes.push({ plume: sPlume, side, sz });
+      }
+    }
+
     // 4 Sport Wheels (retract into SpaceX hover-car mode with [G])
     const roadsterWheels = [];
     const wheelConfigs = [
@@ -618,12 +659,37 @@ export function createAircraft(type = 'cessna') {
           }
         }
 
-        // SpaceX cold-gas thruster glow
+        // SpaceX rear boost thruster glow
         const power = state.engineOn ? Math.max(0.08, state.throttle) : 0;
         for (const plume of thrusters) {
           plume.visible = state.engineOn && state.throttle > 0.03;
           plume.scale.set(0.7 + power * 0.5, 0.3 + power * 1.2, 0.7 + power * 0.5);
           plume.material.opacity = power * (0.65 + Math.sin(elapsed * 30) * 0.15);
+        }
+
+        // Bottom VTOL air thrusters (fire on Q ascend or low-speed hover)
+        const hovering = state.engineOn && !state.onGround && !state.onWater && state.airspeedKnots < 55;
+        const vtolUp = state.engineOn && state.vtolInput > 0;
+        const bottomLevel = vtolUp ? 1.0 : hovering && state.vtolInput >= 0 ? 0.52 : 0;
+        for (const bPlume of vtolBottomPlumes) {
+          bPlume.visible = bottomLevel > 0.02;
+          bPlume.scale.set(
+            0.7 + bottomLevel * 0.45,
+            0.35 + bottomLevel * 0.95 + Math.sin(elapsed * 36) * 0.1,
+            0.7 + bottomLevel * 0.45
+          );
+          bPlume.material.opacity = bottomLevel * 0.78;
+        }
+
+        // Side VTOL air thrusters (fire on E descend, yaw/steering, or roll)
+        for (const sp of vtolSidePlumes) {
+          const descendFire = state.vtolInput < 0 ? 0.7 : 0;
+          const yawFire = Math.max(0, -sp.side * Math.sign(sp.sz) * state.rudderInput) * 0.85;
+          const rollFire = Math.max(0, -sp.side * state.rollInput) * 0.75;
+          const level = state.engineOn ? Math.min(1, Math.max(descendFire, yawFire, rollFire)) : 0;
+          sp.plume.visible = level > 0.05;
+          sp.plume.scale.set(0.7 + level * 0.35, 0.4 + level * 0.9, 0.7 + level * 0.35);
+          sp.plume.material.opacity = level * 0.75;
         }
 
         pfdDisplay.render(state);

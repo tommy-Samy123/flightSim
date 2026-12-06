@@ -1,5 +1,6 @@
 export function createControls({
   canvas,
+  isVtolMode,
   onToggleEngine,
   onCycleFlaps,
   onToggleGear,
@@ -75,8 +76,13 @@ export function createControls({
     if (e.repeat) return;
 
     switch (code) {
-      case 'KeyE':
+      case 'KeyI':
         onToggleEngine?.();
+        break;
+      case 'KeyE':
+        if (!isVtolMode?.()) {
+          onToggleEngine?.();
+        }
         break;
       case 'KeyF':
         onCycleFlaps?.();
@@ -162,6 +168,7 @@ export function createControls({
 
       return {
         throttleDelta: (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0),
+        vtol: (keys.has('KeyQ') ? 1 : 0) - (keys.has('KeyE') ? 1 : 0),
         rudder,
         pitch,
         roll,

@@ -92,6 +92,7 @@ export function createFlightPhysics(initialType = 'cessna') {
     aoaDeg: 0,
     sideslipDeg: 0,
     gLoad: 1.0,
+    vtolInput: 0,
     pitchInput: 0,
     rollInput: 0,
     rudderInput: 0,
@@ -190,6 +191,7 @@ export function createFlightPhysics(initialType = 'cessna') {
     state.aoaDeg = 0;
     state.sideslipDeg = 0;
     state.gLoad = 1.0;
+    state.vtolInput = 0;
   }
 
   reset();
@@ -395,7 +397,8 @@ export function createFlightPhysics(initialType = 'cessna') {
       euler.x = Math.max(-0.045, Math.min(0.2, euler.x));
       quaternion.setFromEuler(euler);
     } else {
-      const airAuthority = Math.min(1.0, Math.max(0.06, (forwardSpeed - 3.5) / 30));
+      const baseAirAuth = Math.min(1.0, Math.max(0.06, (forwardSpeed - 3.5) / 30));
+      const airAuthority = spec.vtolEnabled && state.engineOn ? Math.max(0.68, baseAirAuth) : baseAirAuth;
       const vRightPre = velocity.dot(right);
       const beta = forwardSpeed > 6 ? Math.atan2(vRightPre, forwardSpeed) : 0;
 
@@ -476,6 +479,31 @@ export function createFlightPhysics(initialType = 'cessna') {
     const thrustMag = effectiveThrottle * spec.maxStaticThrust * thrustFalloff;
     force.addScaledVector(forward, thrustMag);
 
+    // 2b. VTOL Bottom & Side Air Thrusters (Q = Ascend, E = Descend, Auto-Hover at low speed)
+    if (spec.vtolEnabled && state.engineOn) {
+      const vtol = input.vtol || 0;
+      const weight = spec.mass * gravity;
+      let vtolForceY = 0;
+
+      if (vtol > 0) {
+        const targetVy = 14.0;
+        vtolForceY = Math.max(0, Math.min(weight * 2.35, weight + (targetVy - velocity.y) * 2600));
+        if (state.onGear && velocity.y < 1.9) {
+          velocity.y = 1.9;
+        }
+      } else if (vtol < 0) {
+        if (!state.onGround && !state.onWater) {
+          const targetVy = -4.2;
+          vtolForceY = Math.max(0, Math.min(weight * 1.4, weight * 0.55 + (targetVy - velocity.y) * 2200));
+        }
+      } else if (!state.onGround && !state.onWater && airForwardSpeed < 28 && up.y > 0.6) {
+        const hoverBlend = Math.max(0, 1 - airForwardSpeed / 28);
+        vtolForceY = Math.max(0, Math.min(weight * 1.6, (weight - velocity.y * 2400) * hoverBlend));
+      }
+
+      force.y += vtolForceY;
+    }
+
     // 3. Aerodynamic Lift, Ground Effect & Drag
     const aoa = airForwardSpeed > 2 ? -Math.atan2(vUp, airForwardSpeed) : 0;
 
@@ -504,7 +532,7 @@ export function createFlightPhysics(initialType = 'cessna') {
       const aoaExcess = Math.max(0, Math.abs(aoa) - spec.criticalAoa);
       const aoaRatio = Math.max(0.3, 1 - aoaExcess * 2.2);
       stallFactor = Math.max(0.24, Math.min(speedRatio, aoaRatio));
-      state.stalling = !spec.allowAerobatics && state.aglFeet > 15;
+      state.stalling = !spec.allowAerobatics && !spec.vtolEnabled && state.aglFeet > 15;
       if (!spec.allowAerobatics) {
         bodyPitchRate -= 0.35 * (1 - stallFactor) * subDt;
       }
@@ -628,7 +656,8 @@ export function createFlightPhysics(initialType = 'cessna') {
           return;
         }
 
-        if (wasAirborne && impactSpeed > spec.landBounceMps) {
+        const vtolSoftTouch = spec.vtolEnabled && airForwardSpeed < 25 && (input.vtol || 0) <= 0;
+        if (wasAirborne && impactSpeed > spec.landBounceMps && !vtolSoftTouch) {
           const excess = impactSpeed - 1.85;
           velocity.y = Math.min(7.5, excess * 0.52 + 1.1);
           position.y = unloadedContactY + 0.03;
@@ -782,6 +811,10 @@ export function createFlightPhysics(initialType = 'cessna') {
         return;
       }
 
+      if (spec.vtolEnabled && !state.engineOn && (input.throttleDelta > 0 || (input.vtol || 0) > 0)) {
+        state.engineOn = true;
+      }
+
       if (input.throttleDelta !== 0) {
         state.throttle = Math.max(0, Math.min(1, state.throttle + input.throttleDelta * 0.48 * dt));
       }
@@ -810,6 +843,7 @@ export function createFlightPhysics(initialType = 'cessna') {
       state.pitchInput = input.pitch;
       state.rollInput = input.roll;
       state.rudderInput = input.rudder;
+      state.vtolInput = input.vtol || 0;
       state.brakes = input.brakes;
 
       const subSteps = Math.max(1, Math.ceil(dt / 0.01));

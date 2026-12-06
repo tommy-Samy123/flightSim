@@ -150,6 +150,7 @@ function init() {
 
   const controls = createControls({
     canvas,
+    isVtolMode: () => Boolean(physics.getSpec().vtolEnabled),
     onToggleEngine: () => !hangarOpen && physics.toggleEngine(),
     onCycleFlaps: () => !hangarOpen && physics.cycleFlaps(),
     onToggleGear: () => !hangarOpen && physics.toggleGear(),
