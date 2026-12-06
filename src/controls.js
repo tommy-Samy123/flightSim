@@ -1,6 +1,6 @@
 export function createControls({
   canvas,
-  isVtolMode,
+  isVtolAirborne,
   onToggleEngine,
   onCycleFlaps,
   onToggleGear,
@@ -76,11 +76,8 @@ export function createControls({
     if (e.repeat) return;
 
     switch (code) {
-      case 'KeyI':
-        onToggleEngine?.();
-        break;
       case 'KeyE':
-        if (!isVtolMode?.()) {
+        if (!isVtolAirborne?.()) {
           onToggleEngine?.();
         }
         break;
