@@ -187,26 +187,38 @@ function buildAirport(scene) {
     color: 0x262c36,
     roughness: 0.88,
     metalness: 0.05,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
   const apronMat = new THREE.MeshStandardMaterial({
     color: 0x3b424d,
     roughness: 0.9,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
   const whitePaintMat = new THREE.MeshStandardMaterial({
     color: 0xf1f5f9,
     roughness: 0.65,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
   const yellowPaintMat = new THREE.MeshStandardMaterial({
     color: 0xfbbf24,
     roughness: 0.6,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
 
   // Main Runway 36 / 18
   const runwayMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(RUNWAY.width, 0.1, RUNWAY.length),
+    new THREE.BoxGeometry(RUNWAY.width, 0.14, RUNWAY.length),
     asphaltMat
   );
-  runwayMesh.position.set(RUNWAY.centerX, 0.01, RUNWAY.centerZ);
+  runwayMesh.position.set(RUNWAY.centerX, 0.02, RUNWAY.centerZ);
   runwayMesh.receiveShadow = true;
   airportGroup.add(runwayMesh);
 
@@ -217,7 +229,7 @@ function buildAirport(scene) {
       whitePaintMat
     );
     edgeStripe.rotation.x = -Math.PI / 2;
-    edgeStripe.position.set(side * (RUNWAY.width * 0.5 - 1.4), 0.07, RUNWAY.centerZ);
+    edgeStripe.position.set(side * (RUNWAY.width * 0.5 - 1.4), 0.105, RUNWAY.centerZ);
     edgeStripe.receiveShadow = true;
     airportGroup.add(edgeStripe);
   }
@@ -227,7 +239,7 @@ function buildAirport(scene) {
   for (let z = RUNWAY.endZ + 95; z <= RUNWAY.startZ - 95; z += 36) {
     const dash = new THREE.Mesh(dashGeo, whitePaintMat);
     dash.rotation.x = -Math.PI / 2;
-    dash.position.set(0, 0.07, z);
+    dash.position.set(0, 0.105, z);
     dash.receiveShadow = true;
     airportGroup.add(dash);
   }
@@ -239,7 +251,7 @@ function buildAirport(scene) {
       if (i === 0) continue;
       const key = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 22), whitePaintMat);
       key.rotation.x = -Math.PI / 2;
-      key.position.set(i * 3.1, 0.075, thresholdZ);
+      key.position.set(i * 3.1, 0.108, thresholdZ);
       airportGroup.add(key);
     }
 
@@ -247,7 +259,7 @@ function buildAirport(scene) {
     for (const side of [-1, 1]) {
       const aimBlock = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 34), whitePaintMat);
       aimBlock.rotation.x = -Math.PI / 2;
-      aimBlock.position.set(side * 8.5, 0.075, thresholdZ - dir * 135);
+      aimBlock.position.set(side * 8.5, 0.108, thresholdZ - dir * 135);
       airportGroup.add(aimBlock);
     }
 
@@ -257,23 +269,24 @@ function buildAirport(scene) {
       map: createRunwayNumberTexture(labelText),
       transparent: true,
       polygonOffset: true,
-      polygonOffsetFactor: -1,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
     });
     const labelPlane = new THREE.Mesh(new THREE.PlaneGeometry(15, 18), labelMat);
     labelPlane.rotation.x = -Math.PI / 2;
     if (dir === -1) {
       labelPlane.rotation.z = Math.PI;
     }
-    labelPlane.position.set(0, 0.08, thresholdZ - dir * 42);
+    labelPlane.position.set(0, 0.115, thresholdZ - dir * 42);
     airportGroup.add(labelPlane);
   }
 
   // Parallel Taxiway + Connectors + Apron
   const taxiway = new THREE.Mesh(
-    new THREE.BoxGeometry(18, 0.08, RUNWAY.length - 40),
+    new THREE.BoxGeometry(18, 0.10, RUNWAY.length - 40),
     asphaltMat
   );
-  taxiway.position.set(58, 0.005, RUNWAY.centerZ);
+  taxiway.position.set(58, 0.01, RUNWAY.centerZ);
   taxiway.receiveShadow = true;
   airportGroup.add(taxiway);
 
@@ -282,18 +295,18 @@ function buildAirport(scene) {
     yellowPaintMat
   );
   taxiLine.rotation.x = -Math.PI / 2;
-  taxiLine.position.set(58, 0.055, RUNWAY.centerZ);
+  taxiLine.position.set(58, 0.075, RUNWAY.centerZ);
   airportGroup.add(taxiLine);
 
   for (const cz of [280, -250, -980]) {
-    const conn = new THREE.Mesh(new THREE.BoxGeometry(44, 0.08, 16), asphaltMat);
-    conn.position.set(37, 0.006, cz);
+    const conn = new THREE.Mesh(new THREE.BoxGeometry(28, 0.10, 16), asphaltMat);
+    conn.position.set(35, 0.01, cz);
     conn.receiveShadow = true;
     airportGroup.add(conn);
   }
 
-  const apron = new THREE.Mesh(new THREE.BoxGeometry(78, 0.08, 380), apronMat);
-  apron.position.set(106, 0.008, -70);
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(78, 0.10, 380), apronMat);
+  apron.position.set(106, 0.015, -70);
   apron.receiveShadow = true;
   airportGroup.add(apron);
 
@@ -540,13 +553,16 @@ function buildForests(scene) {
 }
 
 function buildWater(scene) {
-  const waterGeo = new THREE.PlaneGeometry(24000, 24000);
+  const waterGeo = new THREE.PlaneGeometry(24000, 24000, 120, 120);
   waterGeo.rotateX(-Math.PI / 2);
   const waterMat = new THREE.MeshStandardMaterial({
     color: 0x1d6fa5,
     roughness: 0.25,
     metalness: 0.35,
     flatShading: true,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
   });
   const water = new THREE.Mesh(waterGeo, waterMat);
   water.position.y = -3.0;
