@@ -479,29 +479,36 @@ export function createFlightPhysics(initialType = 'cessna') {
     const thrustMag = effectiveThrottle * spec.maxStaticThrust * thrustFalloff;
     force.addScaledVector(forward, thrustMag);
 
-    // 2b. VTOL Bottom & Side Air Thrusters (Q = Ascend, E = Descend, Auto-Hover at low speed)
+    // 2b. VTOL Bottom & Side Air Thrusters (Q = +Up, E = -Up / Controlled Descent, Auto-Hover at low speed)
     if (spec.vtolEnabled && state.engineOn) {
       const vtol = input.vtol || 0;
       const weight = spec.mass * gravity;
-      let vtolForceY = 0;
+      let vtolThrust = 0;
 
       if (vtol > 0) {
-        const targetVy = 14.0;
-        vtolForceY = Math.max(0, Math.min(weight * 2.35, weight + (targetVy - velocity.y) * 2600));
-        if (state.onGear && velocity.y < 1.9) {
-          velocity.y = 1.9;
+        const targetVUp = 14.0;
+        vtolThrust = Math.max(0, Math.min(weight * 2.35, weight + (targetVUp - vUp) * 2600));
+        if (state.onGear && vUp < 1.9) {
+          velocity.addScaledVector(up, 1.9 - vUp);
         }
       } else if (vtol < 0) {
         if (!state.onGround && !state.onWater) {
-          const targetVy = -4.2;
-          vtolForceY = Math.max(0, Math.min(weight * 1.4, weight * 0.55 + (targetVy - velocity.y) * 2200));
+          if (up.y > 0.35) {
+            const aglFeet = Math.max(0, (position.y - groundY - spec.gearHeight) * METERS_TO_FEET);
+            const flareBlend = Math.min(1, Math.max(0, (aglFeet - 2) / 10));
+            const targetVUp = -1.1 - 3.1 * flareBlend;
+            vtolThrust = Math.max(0, Math.min(weight * 2.0, weight * up.y + (targetVUp - vUp) * 2600));
+          } else {
+            // Sideways or inverted: fire opposite thrusters along -up
+            vtolThrust = -Math.max(0, Math.min(weight * 1.6, weight * 1.35 + (-14.0 - vUp) * 1800));
+          }
         }
       } else if (!state.onGround && !state.onWater && airForwardSpeed < 28 && up.y > 0.6) {
         const hoverBlend = Math.max(0, 1 - airForwardSpeed / 28);
-        vtolForceY = Math.max(0, Math.min(weight * 1.6, (weight - velocity.y * 2400) * hoverBlend));
+        vtolThrust = Math.max(0, Math.min(weight * 1.6, (weight - vUp * 2400) * hoverBlend));
       }
 
-      force.y += vtolForceY;
+      force.addScaledVector(up, vtolThrust);
     }
 
     // 3. Aerodynamic Lift, Ground Effect & Drag

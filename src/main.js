@@ -155,13 +155,6 @@ function init() {
 
   const controls = createControls({
     canvas,
-    isVtolAirborne: () =>
-      Boolean(
-        physics.getSpec().vtolEnabled &&
-          physics.state.engineOn &&
-          !physics.state.onGround &&
-          !physics.state.onWater
-      ),
     onToggleEngine: () => !hangarOpen && physics.toggleEngine(),
     onCycleFlaps: () => !hangarOpen && physics.cycleFlaps(),
     onToggleGear: () => !hangarOpen && physics.toggleGear(),

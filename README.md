@@ -24,7 +24,7 @@ An MSFS-inspired, low-poly 3D web flight simulator built with Three.js and vanil
 | `Mouse` | Pitch & Roll (virtual yoke) |
 | `W` / `S` | Throttle Up / Down |
 | `A` / `D` | Rudder Left / Right |
-| `E` | Toggle Engine ON / OFF |
+| `I` | Toggle Engine ON / OFF |
 | `F` | Cycle Flaps (`UP 0°` → `T/O 15°` → `LDG 35°`) |
 | `G` | Toggle Landing Gear (blocked while on ground) |
 | `B` | Hold Wheel Brakes |
