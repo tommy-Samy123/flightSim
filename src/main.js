@@ -4,9 +4,11 @@ import { createControls } from './controls.js';
 import { createEffectsManager } from './effects.js';
 import { createHud } from './hud.js';
 import { createMapModal } from './mapModal.js';
+import { createMultiplayerManager } from './multiplayer.js';
 import { createNavigationManager } from './navigation.js';
 import { createFlightPhysics } from './physics.js';
 import { createWorld } from './world.js';
+import { AIRPORTS } from './worldData.js';
 
 const CAMERA_MODES = ['CHASE', 'COCKPIT', 'WIDE'];
 
@@ -53,6 +55,7 @@ function init() {
   // World, Aircraft, Physics, Effects
   const world = createWorld(scene);
   let selectedAircraftType = 'cessna';
+  let selectedAirportId = AIRPORTS[0].id;
   let aircraft = createAircraft(selectedAircraftType);
   scene.add(aircraft.mesh);
 
@@ -129,6 +132,15 @@ function init() {
     scene.add(aircraft.mesh);
     physics.setAircraftType(type);
     hud.setSelectedAircraft(type);
+    multiplayer.setLocalIdentity({ aircraftType: type });
+    resetSimulation();
+  }
+
+  function selectAirport(airportId) {
+    if (airportId === selectedAirportId) return;
+    selectedAirportId = physics.setSpawnAirport(airportId);
+    hud.setSelectedAirport(selectedAirportId);
+    multiplayer.setLocalIdentity({ airportId: selectedAirportId });
     resetSimulation();
   }
 
@@ -139,6 +151,11 @@ function init() {
     }
     hud.setHangarOpen(open);
     if (!open) {
+      multiplayer.setLocalIdentity({
+        username: hud.getUsername(),
+        aircraftType: selectedAircraftType,
+        airportId: selectedAirportId,
+      });
       resetSimulation();
     } else {
       controls.resetStick();
@@ -162,6 +179,8 @@ function init() {
     onHangarClick: () => setHangarOpen(!hangarOpen),
     onMapClick: () => !hangarOpen && mapModal.toggle(),
     onSelectAircraft: selectAircraft,
+    onSelectAirport: selectAirport,
+    onUsernameChange: (username) => multiplayer.setLocalIdentity({ username }),
     onLaunchHangar: () => setHangarOpen(false),
     onCameraClick: cycleCamera,
     onResetCamClick: resetActiveCameraView,
@@ -236,9 +255,20 @@ function init() {
     }
   });
 
+  const multiplayer = createMultiplayerManager({
+    scene,
+    onStatusChange: (status) => hud.setMultiplayerStatus(status),
+  });
+
   hud.setCameraLabel(CAMERA_MODES[cameraModeIndex]);
   hud.setSelectedAircraft(selectedAircraftType);
+  hud.setSelectedAirport(selectedAirportId);
   hud.setHangarOpen(hangarOpen);
+  multiplayer.setLocalIdentity({
+    username: hud.getUsername(),
+    aircraftType: selectedAircraftType,
+    airportId: selectedAirportId,
+  });
 
   function cycleCamera() {
     cameraModeIndex = (cameraModeIndex + 1) % CAMERA_MODES.length;
@@ -359,7 +389,14 @@ function init() {
       }
     }
 
-    aircraft.updateVisuals(state, dt, elapsed, navTelemetry);
+    const remotePlanes = multiplayer.getRemotePlanes();
+    multiplayer.sendState(state, {
+      username: hud.getUsername(),
+      inHangar: hangarOpen,
+    });
+    multiplayer.update(dt, elapsed, state.position);
+
+    aircraft.updateVisuals(state, dt, elapsed, navTelemetry, remotePlanes);
     effects.update(dt);
     world.update(dt, elapsed);
 
@@ -398,8 +435,8 @@ function init() {
     }
     camera.lookAt(camLook);
 
-    hud.update(state, navTelemetry);
-    mapModal.render(state, navTelemetry);
+    hud.update(state, navTelemetry, remotePlanes);
+    mapModal.render(state, navTelemetry, remotePlanes);
     renderer.render(scene, camera);
   }
 

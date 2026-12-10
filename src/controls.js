@@ -65,6 +65,10 @@ export function createControls({
   }
 
   function handleKeyDown(e) {
+    const tag = e.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) {
+      return;
+    }
     const code = e.code;
     if (
       code === 'ArrowUp' ||

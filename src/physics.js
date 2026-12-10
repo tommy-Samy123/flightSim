@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { AIRCRAFT_SPECS } from './aircraftSpecs.js';
 import { getTerrainHeight, isOnPavedSurface, RUNWAY } from './world.js';
-import { PHYSICS_MAX_RANGE } from './worldData.js';
+import { AIRPORT_MAP, airportLocalToWorld, AIRPORTS, PHYSICS_MAX_RANGE } from './worldData.js';
 
 const MPS_TO_KNOTS = 1.94384;
 const METERS_TO_FEET = 3.28084;
@@ -18,6 +18,7 @@ const GEAR_MAX_TRAVEL = 0.44;
 
 export function createFlightPhysics(initialType = 'cessna') {
   let spec = AIRCRAFT_SPECS[initialType] || AIRCRAFT_SPECS.cessna;
+  let spawnAirportId = AIRPORTS[0].id;
 
   const gravity = 9.81;
   const airDensity = 1.225;
@@ -139,12 +140,14 @@ export function createFlightPhysics(initialType = 'cessna') {
   }
 
   function reset() {
-    const startZ = RUNWAY.startZ - 45;
-    const groundY = getTerrainHeight(0, startZ);
-    position.set(0, groundY + spec.gearHeight, startZ);
+    const airport = AIRPORT_MAP[spawnAirportId] || AIRPORTS[0];
+    const startLocalZ = airport.length * 0.5 - 45;
+    const spawnPos = airportLocalToWorld(airport, 0, startLocalZ);
+    const groundY = getTerrainHeight(spawnPos.x, spawnPos.z);
+    position.set(spawnPos.x, groundY + spec.gearHeight, spawnPos.z);
     velocity.set(0, 0, 0);
     angVel.set(0, 0, 0);
-    quaternion.identity(); // Facing -Z (Heading 360 / North)
+    quaternion.setFromAxisAngle(axisY, -THREE.MathUtils.degToRad(airport.headingDeg));
 
     bodyPitchRate = 0;
     bodyRollRate = 0;
@@ -183,16 +186,18 @@ export function createFlightPhysics(initialType = 'cessna') {
     state.lastBounceFpm = 0;
     state.bounceLabel = 'BOUNCE';
     state.airspeedKnots = 0;
-    state.altitudeFeet = 0;
+    state.altitudeFeet = Math.round(groundY * METERS_TO_FEET);
     state.aglFeet = 0;
     state.verticalSpeedFpm = 0;
-    state.headingDeg = 360;
+    const hdgNorm = ((airport.headingDeg % 360) + 360) % 360;
+    state.headingDeg = hdgNorm === 0 ? 360 : Math.round(hdgNorm);
     state.pitchDeg = 0;
     state.rollDeg = 0;
     state.aoaDeg = 0;
     state.sideslipDeg = 0;
     state.gLoad = 1.0;
     state.vtolInput = 0;
+    state.runwayDistanceNm = Math.hypot(position.x - airport.centerX, position.z - airport.centerZ) / 1852;
   }
 
   reset();
@@ -759,6 +764,12 @@ export function createFlightPhysics(initialType = 'cessna') {
     state,
     reset,
     getSpec: () => spec,
+    getSpawnAirportId: () => spawnAirportId,
+    setSpawnAirport(airportId) {
+      spawnAirportId = AIRPORT_MAP[airportId] ? airportId : AIRPORTS[0].id;
+      reset();
+      return spawnAirportId;
+    },
     setAircraftType(type) {
       spec = AIRCRAFT_SPECS[type] || AIRCRAFT_SPECS.cessna;
       reset();
@@ -891,7 +902,8 @@ export function createFlightPhysics(initialType = 'cessna') {
       state.pitchDeg = THREE.MathUtils.radToDeg(euler.x);
       state.rollDeg = THREE.MathUtils.radToDeg(euler.z);
 
-      const distToRwyMeters = Math.hypot(position.x - RUNWAY.centerX, position.z - RUNWAY.centerZ);
+      const spawnAirport = AIRPORT_MAP[spawnAirportId] || AIRPORTS[0];
+      const distToRwyMeters = Math.hypot(position.x - spawnAirport.centerX, position.z - spawnAirport.centerZ);
       state.runwayDistanceNm = distToRwyMeters / 1852;
     },
   };

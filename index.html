@@ -25,6 +25,7 @@
       <span class="dot-live" id="engine-led"></span>
       <span class="brand-title">SKYBOUND SIM</span>
       <span class="airport-tag" id="airport-tag">KSKY · RWY 36</span>
+      <span class="mp-tag" id="mp-tag">SOLO</span>
     </div>
 
     <div class="annunciators" id="annunciators">
@@ -91,6 +92,11 @@
             <div class="map-side-heading">ACTIVE ROUTE</div>
             <div class="map-route-summary" id="map-route-summary">No route set</div>
             <ul class="map-route-list" id="map-route-list"></ul>
+          </div>
+
+          <div class="map-side-section">
+            <div class="map-side-heading">LIVE PILOTS (<span id="map-pilot-count">0</span>)</div>
+            <div class="map-pilot-list" id="map-pilot-list"></div>
           </div>
 
           <div class="map-side-section">
@@ -194,11 +200,32 @@
     <div class="hangar-panel">
       <div class="hangar-header">
         <div>
-          <div class="hangar-eyebrow">KSKY · HANGAR BAY</div>
-          <h1 class="hangar-title">SELECT YOUR AIRCRAFT</h1>
+          <div class="hangar-eyebrow" id="hangar-eyebrow">KSKY · HANGAR BAY</div>
+          <h1 class="hangar-title">SELECT AIRCRAFT &amp; DEPARTURE</h1>
         </div>
-        <button type="button" class="hud-btn hangar-fly-btn" id="btn-hangar-fly">LAUNCH FLIGHT</button>
+        <div class="hangar-mp-bar">
+          <label class="hangar-user-field">
+            <span class="hangar-user-label">CALLSIGN</span>
+            <input
+              type="text"
+              id="hangar-username"
+              class="hangar-user-input"
+              maxlength="18"
+              placeholder="Pilot"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </label>
+          <span class="hangar-mp-status" id="hangar-mp-status">LAN: CHECKING</span>
+          <button type="button" class="hud-btn hangar-fly-btn" id="btn-hangar-fly">LAUNCH FLIGHT</button>
+        </div>
       </div>
+
+      <div class="hangar-airports-row">
+        <span class="hangar-section-label">START AIRPORT</span>
+        <div class="hangar-airports" id="hangar-airports"></div>
+      </div>
+
       <div class="hangar-cards" id="hangar-cards"></div>
     </div>
   </section>
@@ -224,7 +251,7 @@
       <li><kbd>Space</kbd> <span>Reset Camera Look</span></li>
       <li><kbd>L</kbd> <span>Toggle Mouse Lock</span></li>
       <li><kbd>X</kbd> <span>Toggle Mouse Flight Control</span></li>
-      <li><kbd>R</kbd> <span>Reset to KSKY Runway 36</span></li>
+      <li><kbd>R</kbd> <span>Reset to Selected Runway</span></li>
     </ul>
     <p class="controls-tip">
       Takeoff tip: Press <strong>I</strong> to start engine, set flaps <strong>F</strong> to 15°, hold <strong>W</strong> to 100% throttle, and gently pull back mouse past 50 KTS.

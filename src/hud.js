@@ -1,5 +1,6 @@
 import { AIRCRAFT_ORDER, AIRCRAFT_SPECS } from './aircraftSpecs.js';
 import { renderNavMap } from './mapRenderer.js';
+import { AIRPORT_MAP, AIRPORTS } from './worldData.js';
 
 const PITCH_PX_PER_DEG = 2.6;
 const BANK_ANGLES = [-30, -25, -20, -15, -10, -5, 0, 5, 10, 15, 20, 25, 30];
@@ -115,10 +116,38 @@ function buildHangarCards(container, onSelect) {
   return cardMap;
 }
 
+function buildHangarAirports(container, onSelect) {
+  if (!container) return new Map();
+  container.replaceChildren();
+  const apMap = new Map();
+
+  for (const ap of AIRPORTS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'hangar-airport-btn';
+    btn.dataset.airport = ap.id;
+    const elevFt = Math.round(ap.elevation * 3.28084);
+    btn.innerHTML = `
+      <div class="hangar-ap-main">
+        <span class="hangar-ap-code" style="color:${ap.accentHex}">${ap.id} · ${ap.name}</span>
+        <span class="hangar-ap-city">${ap.city}</span>
+      </div>
+      <span class="hangar-ap-rwy">RWY ${ap.runways[0]}<br/>${elevFt} FT</span>
+    `;
+    btn.addEventListener('click', () => onSelect?.(ap.id));
+    container.appendChild(btn);
+    apMap.set(ap.id, btn);
+  }
+
+  return apMap;
+}
+
 export function createHud({
   onHangarClick,
   onMapClick,
   onSelectAircraft,
+  onSelectAirport,
+  onUsernameChange,
   onLaunchHangar,
   onCameraClick,
   onResetCamClick,
@@ -130,6 +159,7 @@ export function createHud({
   const els = {
     engineLed: document.getElementById('engine-led'),
     airportTag: document.getElementById('airport-tag'),
+    mpTag: document.getElementById('mp-tag'),
     annunciators: document.getElementById('annunciators'),
     annFlightMode: document.getElementById('ann-flight-mode'),
     annStall: document.getElementById('ann-stall'),
@@ -177,6 +207,10 @@ export function createHud({
     minimapFooter: document.getElementById('minimap-footer'),
     hudBottom: document.querySelector('.hud-bottom'),
     hangarOverlay: document.getElementById('hangar-overlay'),
+    hangarEyebrow: document.getElementById('hangar-eyebrow'),
+    hangarUsername: document.getElementById('hangar-username'),
+    hangarMpStatus: document.getElementById('hangar-mp-status'),
+    hangarAirports: document.getElementById('hangar-airports'),
     hangarCards: document.getElementById('hangar-cards'),
     btnHangarFly: document.getElementById('btn-hangar-fly'),
   };
@@ -189,6 +223,28 @@ export function createHud({
   buildPitchLadder(els.pitchLadder, currentLadderMax);
   buildBankScale(els.bankTicks);
   const hangarCardMap = buildHangarCards(els.hangarCards, onSelectAircraft);
+  const hangarAirportMap = buildHangarAirports(els.hangarAirports, onSelectAirport);
+
+  const savedUsername = (() => {
+    try {
+      return localStorage.getItem('skybound_username') || '';
+    } catch (_) {
+      return '';
+    }
+  })();
+  const initialUsername = savedUsername || `Pilot-${Math.floor(100 + Math.random() * 900)}`;
+  if (els.hangarUsername) {
+    els.hangarUsername.value = initialUsername;
+    els.hangarUsername.addEventListener('input', () => {
+      const val = els.hangarUsername.value.trim().slice(0, 18) || 'Pilot';
+      try {
+        localStorage.setItem('skybound_username', val);
+      } catch (_) {
+        // ignore storage restrictions
+      }
+      onUsernameChange?.(val);
+    });
+  }
 
   function syncBottomVisibility() {
     const hideBottom = isHangarOpen || currentCameraLabel === 'COCKPIT';
@@ -198,7 +254,7 @@ export function createHud({
     els.minimapCard?.classList.toggle('hidden', !showMinimap);
   }
 
-  function renderMinimap(state, navTelemetry) {
+  function renderMinimap(state, navTelemetry, remotePlanes = []) {
     if (!minimapCtx || els.minimapCard?.classList.contains('hidden')) return;
 
     const size = els.minimapCanvas.width;
@@ -220,6 +276,7 @@ export function createHud({
         showRunwayDetails: true,
         compact: true,
         aircraftSize: 8,
+        remotePlanes,
       }
     );
 
@@ -316,6 +373,34 @@ export function createHud({
         card.classList.toggle('selected', id === type);
       }
     },
+    setSelectedAirport(airportId) {
+      for (const [id, btn] of hangarAirportMap.entries()) {
+        btn.classList.toggle('selected', id === airportId);
+      }
+      const ap = AIRPORT_MAP[airportId];
+      if (ap && els.hangarEyebrow) {
+        els.hangarEyebrow.textContent = `${ap.id} · ${ap.name.toUpperCase()} · HANGAR BAY`;
+      }
+    },
+    getUsername() {
+      const raw = els.hangarUsername?.value.trim() || initialUsername;
+      return raw.slice(0, 18) || 'Pilot';
+    },
+    setMultiplayerStatus({ connected, remoteCount }) {
+      const totalPilots = (connected ? 1 : 0) + (remoteCount || 0);
+      if (els.hangarMpStatus) {
+        els.hangarMpStatus.textContent = connected
+          ? `LAN ONLINE · ${totalPilots} PILOT${totalPilots === 1 ? '' : 'S'}`
+          : 'SOLO · RUN server.py FOR LAN';
+        els.hangarMpStatus.classList.toggle('online', connected);
+      }
+      if (els.mpTag) {
+        els.mpTag.textContent = connected
+          ? `LAN · ${totalPilots} ONLINE`
+          : 'SOLO';
+        els.mpTag.classList.toggle('online', connected);
+      }
+    },
     setCameraLabel(label) {
       currentCameraLabel = label;
       els.btnCamera.textContent = `CAM: ${label}`;
@@ -338,7 +423,7 @@ export function createHud({
     setMapOpen(open) {
       els.btnMap?.classList.toggle('active', open);
     },
-    update(state, navTelemetry) {
+    update(state, navTelemetry, remotePlanes = []) {
       if (isHangarOpen) return;
 
       const targetMax = state.maxHudPitchDeg || 30;
@@ -369,7 +454,7 @@ export function createHud({
         }
       }
 
-      renderMinimap(state, navTelemetry);
+      renderMinimap(state, navTelemetry, remotePlanes);
 
       const thrPct = Math.round(state.throttle * 100);
       els.valThrottle.textContent = `${thrPct}%`;

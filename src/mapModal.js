@@ -14,6 +14,8 @@ export function createMapModal({ nav, onOpenChange }) {
   const btnResetView = document.getElementById('btn-map-reset-view');
   const routeListEl = document.getElementById('map-route-list');
   const routeSummaryEl = document.getElementById('map-route-summary');
+  const pilotListEl = document.getElementById('map-pilot-list');
+  const pilotCountEl = document.getElementById('map-pilot-count');
   const airportListEl = document.getElementById('map-airport-list');
   const cursorReadoutEl = document.getElementById('map-cursor-readout');
 
@@ -22,8 +24,10 @@ export function createMapModal({ nav, onOpenChange }) {
   let metersPerPixel = 28;
   let lastProjector = null;
   let lastRenderedVersion = -1;
+  let lastPilotRefreshAt = 0;
   let lastState = null;
   let lastTelemetry = null;
+  let lastRemotePlanes = [];
 
   let isDragging = false;
   let dragStartX = 0;
@@ -151,6 +155,54 @@ export function createMapModal({ nav, onOpenChange }) {
     }
   }
 
+  function syncPilotsList(state, remotePlanes) {
+    if (!pilotListEl || !pilotCountEl) return;
+    pilotCountEl.textContent = String(remotePlanes.length);
+    pilotListEl.replaceChildren();
+
+    if (remotePlanes.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'map-route-empty';
+      empty.textContent = 'No other LAN pilots airborne yet.';
+      pilotListEl.appendChild(empty);
+      return;
+    }
+
+    const pos = state?.position || { x: 0, z: -350 };
+    for (const p of remotePlanes) {
+      const distNm = Math.hypot(p.x - pos.x, p.z - pos.z) / 1852;
+      const brg = computeBearingDeg(pos.x, pos.z, p.x, p.z);
+      const row = document.createElement('div');
+      row.className = 'map-pilot-row';
+
+      const info = document.createElement('div');
+      info.className = 'map-route-item-info';
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'map-pilot-name';
+      nameEl.textContent = `${p.username} · ${p.aircraftType.toUpperCase()}`;
+
+      const metaEl = document.createElement('span');
+      metaEl.className = 'map-pilot-meta';
+      metaEl.textContent = `${distNm.toFixed(1)} NM (${String(brg).padStart(3, '0')}°) · ${p.altitudeFeet} FT · ${p.airspeedKnots} KTS`;
+
+      info.append(nameEl, metaEl);
+
+      const focusBtn = document.createElement('button');
+      focusBtn.type = 'button';
+      focusBtn.className = 'hud-btn map-pilot-focus';
+      focusBtn.textContent = 'TRACK';
+      focusBtn.addEventListener('click', () => {
+        viewCenterX = p.x;
+        viewCenterZ = p.z;
+        metersPerPixel = 14;
+      });
+
+      row.append(info, focusBtn);
+      pilotListEl.appendChild(row);
+    }
+  }
+
   function isOpen() {
     return dialog.open;
   }
@@ -267,9 +319,10 @@ export function createMapModal({ nav, onOpenChange }) {
     { passive: false }
   );
 
-  function render(state, telemetry) {
+  function render(state, telemetry, remotePlanes = []) {
     lastState = state;
     lastTelemetry = telemetry;
+    lastRemotePlanes = remotePlanes;
     if (!dialog.open) return;
 
     const { cssW, cssH, dpr } = resizeCanvasIfNeeded();
@@ -290,6 +343,7 @@ export function createMapModal({ nav, onOpenChange }) {
         showRunwayDetails: true,
         compact: false,
         aircraftSize: 12,
+        remotePlanes,
       }
     );
 
@@ -321,9 +375,15 @@ export function createMapModal({ nav, onOpenChange }) {
     ctx.restore();
 
     const currentVer = nav.getVersion();
+    const now = performance.now();
     if (lastRenderedVersion !== currentVer) {
       lastRenderedVersion = currentVer;
       syncSidebar(lastState, lastTelemetry);
+      syncPilotsList(lastState, lastRemotePlanes);
+      lastPilotRefreshAt = now;
+    } else if (now - lastPilotRefreshAt > 400) {
+      syncPilotsList(lastState, lastRemotePlanes);
+      lastPilotRefreshAt = now;
     }
   }
 

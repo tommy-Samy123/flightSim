@@ -107,6 +107,19 @@ body {
   border-left: 1px solid var(--border-glass);
 }
 
+.mp-tag {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  padding-left: 8px;
+  border-left: 1px solid var(--border-glass);
+}
+
+.mp-tag.online {
+  color: var(--accent-green);
+}
+
 .ann-pill {
   font-family: var(--font-mono);
   font-size: 0.74rem;
@@ -649,6 +662,140 @@ body {
   border-color: #bae6fd;
 }
 
+.hangar-mp-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hangar-user-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(148, 179, 214, 0.28);
+  border-radius: 9px;
+  padding: 5px 10px;
+}
+
+.hangar-user-label {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--accent-cyan);
+}
+
+.hangar-user-input {
+  appearance: none;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 700;
+  width: 128px;
+}
+
+.hangar-user-input::placeholder {
+  color: var(--text-muted);
+}
+
+.hangar-mp-status {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(148, 179, 214, 0.24);
+  color: var(--text-muted);
+}
+
+.hangar-mp-status.online {
+  border-color: rgba(34, 197, 94, 0.6);
+  background: rgba(34, 197, 94, 0.14);
+  color: #86efac;
+}
+
+.hangar-airports-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hangar-section-label {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.hangar-airports {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  flex: 1;
+}
+
+.hangar-airport-btn {
+  appearance: none;
+  text-align: left;
+  background: rgba(15, 23, 42, 0.6);
+  border: 1px solid rgba(148, 179, 214, 0.22);
+  border-radius: 10px;
+  padding: 8px 11px;
+  color: var(--text-primary);
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.hangar-airport-btn:hover {
+  border-color: rgba(56, 189, 248, 0.6);
+  background: rgba(30, 41, 59, 0.75);
+}
+
+.hangar-airport-btn.selected {
+  border-color: var(--accent-cyan);
+  background: rgba(12, 74, 110, 0.42);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+}
+
+.hangar-ap-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.hangar-ap-code {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.hangar-ap-city {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.hangar-ap-rwy {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-align: right;
+  white-space: nowrap;
+}
+
 .hangar-cards {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1004,10 +1151,40 @@ body {
   line-height: 1;
 }
 
-.map-airport-list {
+.map-airport-list,
+.map-pilot-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.map-pilot-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(251, 146, 60, 0.32);
+}
+
+.map-pilot-name {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #fed7aa;
+}
+
+.map-pilot-meta {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  color: var(--text-muted);
+}
+
+.map-pilot-focus {
+  padding: 4px 8px;
+  font-size: 0.64rem;
 }
 
 .map-airport-card {
@@ -1084,7 +1261,8 @@ body {
   .controls-panel {
     width: 245px;
   }
-  .hangar-cards {
+  .hangar-cards,
+  .hangar-airports {
     grid-template-columns: 1fr;
   }
   .hangar-overlay {

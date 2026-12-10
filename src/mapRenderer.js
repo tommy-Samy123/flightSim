@@ -384,18 +384,18 @@ function drawRouteLayer(ctx, rect, projector, aircraftPos, navTelemetry) {
   ctx.restore();
 }
 
-function drawAircraftSymbol(ctx, projector, state, { size = 10 } = {}) {
-  const pos = projector.worldToScreen(state.position.x, state.position.z);
-  const rotRad = ((state.headingDeg % 360) * Math.PI) / 180 + projector.rotationRad;
+function drawAircraftShape(ctx, projector, { x, z, headingDeg, aircraftType }, { size = 10, fillColor, strokeColor = '#0f172a' } = {}) {
+  const pos = projector.worldToScreen(x, z);
+  const rotRad = ((headingDeg % 360) * Math.PI) / 180 + projector.rotationRad;
 
   ctx.save();
   ctx.translate(pos.x, pos.y);
   ctx.rotate(rotRad);
 
-  if (state.aircraftType === 'roadster') {
+  if (aircraftType === 'roadster') {
     // Sleek Tesla navigation chevron
-    ctx.fillStyle = '#38bdf8';
-    ctx.strokeStyle = '#0f172a';
+    ctx.fillStyle = fillColor || '#38bdf8';
+    ctx.strokeStyle = strokeColor;
     ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.moveTo(0, -size * 1.15);
@@ -407,8 +407,8 @@ function drawAircraftSymbol(ctx, projector, state, { size = 10 } = {}) {
     ctx.stroke();
   } else {
     // Aircraft silhouette
-    ctx.fillStyle = '#f8fafc';
-    ctx.strokeStyle = '#0f172a';
+    ctx.fillStyle = fillColor || '#f8fafc';
+    ctx.strokeStyle = strokeColor;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(0, -size * 1.15);
@@ -433,6 +433,51 @@ function drawAircraftSymbol(ctx, projector, state, { size = 10 } = {}) {
   }
 
   ctx.restore();
+  return pos;
+}
+
+function drawRemotePlanes(ctx, projector, remotePlanes, { size = 9, compact = false } = {}) {
+  if (!remotePlanes || remotePlanes.length === 0) return;
+
+  for (const plane of remotePlanes) {
+    const pos = drawAircraftShape(ctx, projector, plane, {
+      size: Math.max(7, size * 0.9),
+      fillColor: plane.crashed ? '#ef4444' : '#fb923c',
+      strokeColor: '#0f172a',
+    });
+
+    // Subtle radar tracking ring around remote plane
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, size + 5, 0, Math.PI * 2);
+    ctx.strokeStyle = plane.crashed ? 'rgba(239, 68, 68, 0.6)' : 'rgba(251, 146, 60, 0.55)';
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+
+    // Callsign badge
+    const altStr = !compact ? ` · ${Math.round(plane.altitudeFeet)}ft` : '';
+    const label = `${plane.username}${altStr}`;
+    ctx.font = compact ? '700 9px Consolas, monospace' : '700 10px Consolas, monospace';
+    const textW = ctx.measureText(label).width;
+    const boxW = textW + 8;
+    const boxH = compact ? 13 : 15;
+    const bx = pos.x - boxW * 0.5;
+    const by = pos.y + size + 7;
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    ctx.strokeStyle = 'rgba(251, 146, 60, 0.75)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, boxW, boxH, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#fed7aa';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, pos.x, by + boxH * 0.5 + 0.5);
+    ctx.restore();
+  }
 }
 
 export function renderNavMap(ctx, rect, state, navTelemetry, options = {}) {
@@ -445,6 +490,7 @@ export function renderNavMap(ctx, rect, state, navTelemetry, options = {}) {
     showRunwayDetails = true,
     compact = false,
     aircraftSize = 10,
+    remotePlanes = [],
   } = options;
 
   const projector = createMapProjector({
@@ -480,7 +526,19 @@ export function renderNavMap(ctx, rect, state, navTelemetry, options = {}) {
     });
   }
 
-  drawAircraftSymbol(ctx, projector, state, { size: aircraftSize });
+  drawRemotePlanes(ctx, projector, remotePlanes, { size: aircraftSize, compact });
+
+  drawAircraftShape(
+    ctx,
+    projector,
+    {
+      x: state.position.x,
+      z: state.position.z,
+      headingDeg: state.headingDeg,
+      aircraftType: state.aircraftType,
+    },
+    { size: aircraftSize }
+  );
   ctx.restore();
 
   return projector;

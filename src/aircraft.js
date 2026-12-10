@@ -383,19 +383,20 @@ export function createDetachedTailMesh(part, type = 'cessna') {
   return buildVerticalTailAssembly(mats, { includeBeacon: false, isJet }).vGroup;
 }
 
-export function createAircraft(type = 'cessna') {
+export function createAircraft(type = 'cessna', { isRemote = false } = {}) {
   const isJet = type === 'jet';
   const isSeaplane = type === 'seaplane';
   const isRoadster = type === 'roadster';
   const root = new THREE.Group();
   const mats = createMaterials(type);
 
-  const pfdDisplay = isRoadster ? null : createCockpitPfdDisplay();
-  const mfdDisplay = isRoadster ? null : createCockpitMfdDisplay();
-  const teslaDisplay = isRoadster ? createTeslaCockpitDisplay() : null;
-  const screenPfdMat = pfdDisplay ? new THREE.MeshBasicMaterial({ map: pfdDisplay.texture }) : null;
-  const screenMfdMat = mfdDisplay ? new THREE.MeshBasicMaterial({ map: mfdDisplay.texture }) : null;
-  const screenTeslaMat = teslaDisplay ? new THREE.MeshBasicMaterial({ map: teslaDisplay.texture }) : null;
+  const blankScreenMat = isRemote ? new THREE.MeshBasicMaterial({ color: 0x0f172a }) : null;
+  const pfdDisplay = !isRemote && !isRoadster ? createCockpitPfdDisplay() : null;
+  const mfdDisplay = !isRemote && !isRoadster ? createCockpitMfdDisplay() : null;
+  const teslaDisplay = !isRemote && isRoadster ? createTeslaCockpitDisplay() : null;
+  const screenPfdMat = pfdDisplay ? new THREE.MeshBasicMaterial({ map: pfdDisplay.texture }) : blankScreenMat;
+  const screenMfdMat = mfdDisplay ? new THREE.MeshBasicMaterial({ map: mfdDisplay.texture }) : blankScreenMat;
+  const screenTeslaMat = teslaDisplay ? new THREE.MeshBasicMaterial({ map: teslaDisplay.texture }) : blankScreenMat;
 
   function makeWheelAssembly(radius, width = 0.18) {
     const wheelGroup = new THREE.Group();
@@ -655,7 +656,7 @@ export function createAircraft(type = 'cessna') {
         targetPos.copy(root.position);
         targetQuat.copy(root.quaternion);
       },
-      updateVisuals(state, dt, elapsed, navTelemetry) {
+      updateVisuals(state, dt, elapsed, navTelemetry, remotePlanes = []) {
         root.visible = !state.crashed;
 
         // Active aero wing angle
@@ -711,7 +712,7 @@ export function createAircraft(type = 'cessna') {
           sp.plume.material.opacity = level * 0.75;
         }
 
-        teslaDisplay.render(state, navTelemetry);
+        teslaDisplay?.render(state, navTelemetry, remotePlanes);
       },
     };
   }
@@ -856,9 +857,11 @@ export function createAircraft(type = 'cessna') {
     consoleGroup.add(mfdScreen);
 
     // Transparent green fighter HUD combiner perched atop the glare shield
-    const jetHudDisplay = createJetHudDisplay();
+    const jetHudDisplay = isRemote ? null : createJetHudDisplay();
     const hudGlassMat = new THREE.MeshBasicMaterial({
-      map: jetHudDisplay.texture,
+      map: jetHudDisplay ? jetHudDisplay.texture : null,
+      color: jetHudDisplay ? 0xffffff : 0x14532d,
+      opacity: jetHudDisplay ? 1.0 : 0.35,
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
@@ -1011,7 +1014,7 @@ export function createAircraft(type = 'cessna') {
         grp.getWorldPosition(targetPos);
         grp.getWorldQuaternion(targetQuat);
       },
-      updateVisuals(state, dt, elapsed, navTelemetry) {
+      updateVisuals(state, dt, elapsed, navTelemetry, remotePlanes = []) {
         root.visible = !state.crashed;
         leftWingAsm.wingGroup.visible = !state.leftWingClipped;
         rightWingAsm.wingGroup.visible = !state.rightWingClipped;
@@ -1061,9 +1064,9 @@ export function createAircraft(type = 'cessna') {
         const strobe = Math.sin(elapsed * 7.5) > 0.85 ? 2.4 : 0.15;
         vTailAsm.beaconMat.emissiveIntensity = strobe;
 
-        pfdDisplay.render(state, navTelemetry);
-        mfdDisplay.render(state, navTelemetry);
-        jetHudDisplay.render(state, navTelemetry);
+        pfdDisplay?.render(state, navTelemetry);
+        mfdDisplay?.render(state, navTelemetry, remotePlanes);
+        jetHudDisplay?.render(state, navTelemetry);
       },
     };
   }
@@ -1407,7 +1410,7 @@ export function createAircraft(type = 'cessna') {
       grp.getWorldPosition(targetPos);
       grp.getWorldQuaternion(targetQuat);
     },
-    updateVisuals(state, dt, elapsed, navTelemetry) {
+    updateVisuals(state, dt, elapsed, navTelemetry, remotePlanes = []) {
       root.visible = !state.crashed;
       leftWingAsm.wingGroup.visible = !state.leftWingClipped;
       rightWingAsm.wingGroup.visible = !state.rightWingClipped;
@@ -1458,8 +1461,8 @@ export function createAircraft(type = 'cessna') {
       const strobe = Math.sin(elapsed * 7.5) > 0.85 ? 2.4 : 0.15;
       vTailAsm.beaconMat.emissiveIntensity = strobe;
 
-      pfdDisplay.render(state, navTelemetry);
-      mfdDisplay.render(state, navTelemetry);
+      pfdDisplay?.render(state, navTelemetry);
+      mfdDisplay?.render(state, navTelemetry, remotePlanes);
     },
   };
 }

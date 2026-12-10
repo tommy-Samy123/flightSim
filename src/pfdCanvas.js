@@ -371,7 +371,7 @@ export function createCockpitMfdDisplay() {
     }
   }
 
-  function render(state, navTelemetry) {
+  function render(state, navTelemetry, remotePlanes = []) {
     ctx.fillStyle = '#09111e';
     ctx.fillRect(0, 0, W, H);
 
@@ -388,6 +388,7 @@ export function createCockpitMfdDisplay() {
       showRunwayDetails: zoomIdx > 0,
       compact: true,
       aircraftSize: 9,
+      remotePlanes,
     });
 
     // Top bar
@@ -597,7 +598,7 @@ export function createTeslaCockpitDisplay() {
     ctx.stroke();
   }
 
-  function render(state, navTelemetry) {
+  function render(state, navTelemetry, remotePlanes = []) {
     // Sleek Tesla dark UI background
     ctx.fillStyle = '#090d14';
     ctx.fillRect(0, 0, TW, TH);
@@ -777,6 +778,7 @@ export function createTeslaCockpitDisplay() {
       showRunwayDetails: true,
       compact: true,
       aircraftSize: 10,
+      remotePlanes,
     });
 
     // Floating Tesla Turn/Nav Card (top-left of map)
