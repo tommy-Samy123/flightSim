@@ -152,10 +152,10 @@ export function airportLocalToWorld(airport, lx, lz) {
 function getAirportPadInfo(airport, x, z) {
   const { lx, lz } = worldToAirportLocal(airport, x, z);
   const halfLen = airport.length * 0.5;
-  const minX = airport.apronSide > 0 ? -155 : -245;
-  const maxX = airport.apronSide > 0 ? 245 : 155;
+  const minX = airport.apronSide > 0 ? -220 : -295;
+  const maxX = airport.apronSide > 0 ? 295 : 220;
   const dx = lx < minX ? minX - lx : lx > maxX ? lx - maxX : 0;
-  const dz = Math.max(0, Math.abs(lz) - (halfLen + 175));
+  const dz = Math.max(0, Math.abs(lz) - (halfLen + 230));
   const dist = Math.hypot(dx, dz);
   return { dist, lx, lz };
 }
@@ -241,14 +241,16 @@ export function getTerrainHeight(x, z) {
     finalH = finalH * (1 - kvtxBlend) + AIRPORTS[1].elevation * kvtxBlend;
   }
 
-  // 3. KCRN coastal peninsula + Crescent Bay urban shore (elevation 1.5)
+  // 3. KCRN coastal peninsula + Crescent Bay urban shore (uniform 1.5m elevation so no hill overlaps runway)
   const kcrnPad = getAirportPadInfo(AIRPORTS[2], x, z);
+  if (kcrnPad.dist <= 0.001) {
+    return AIRPORTS[2].elevation;
+  }
   const crescentCityDist = Math.hypot(Math.max(0, Math.abs(x + 4100) - 760), Math.max(0, Math.abs(z - 2550) - 520));
   const kcrnFlatDist = Math.min(kcrnPad.dist, crescentCityDist * 1.1);
-  const kcrnBlend = 1 - smoothstep(0, 380, kcrnFlatDist);
+  const kcrnBlend = 1 - smoothstep(0, 420, kcrnFlatDist);
   if (kcrnBlend > 0.0001) {
-    const padElevation = kcrnPad.dist < crescentCityDist ? AIRPORTS[2].elevation : 3.2;
-    finalH = finalH * (1 - kcrnBlend) + padElevation * kcrnBlend;
+    finalH = finalH * (1 - kcrnBlend) + AIRPORTS[2].elevation * kcrnBlend;
   }
 
   if (finalH < -14) finalH = -14;

@@ -12,6 +12,7 @@ import {
   WORLD_CENTER_X,
   WORLD_CENTER_Z,
   WORLD_SIZE,
+  worldToAirportLocal,
 } from './worldData.js';
 
 export { AIRPORTS, getTerrainHeight, isOnPavedSurface, RUNWAY };
@@ -436,6 +437,18 @@ function buildCitiesAndLandmarks(scene) {
       const rz = hash2D(district.cx * 0.01, i * 5.73 + district.cz * 0.01) - 0.5;
       const x = district.cx + rx * district.radiusX * 2;
       const z = district.cz + rz * district.radiusZ * 2;
+
+      // Keep airport runways, taxiways, and approach paths completely clear of buildings
+      let blockedByAirport = false;
+      for (const ap of AIRPORTS) {
+        const { lx, lz } = worldToAirportLocal(ap, x, z);
+        if (Math.abs(lx) < 260 && Math.abs(lz) < ap.length * 0.5 + 240) {
+          blockedByAirport = true;
+          break;
+        }
+      }
+      if (blockedByAirport) continue;
+
       const groundY = getTerrainHeight(x, z);
       if (groundY < WATER_LEVEL + 0.6) continue;
 
@@ -559,25 +572,59 @@ function buildCitiesAndLandmarks(scene) {
   }
   cityGroup.add(wheelGroup);
 
-  // Coastal Suspension Bridge spanning the channel east of Crescent Bay
+  // Coastal Suspension Bridge spanning East-West from Crescent Bay shore (x=-3420) to Offshore Island (x=-2600) at z=2650
   const bridgeGroup = new THREE.Group();
-  bridgeGroup.position.set(-3050, WATER_LEVEL + 16, 2550);
-  bridgeGroup.rotation.y = 0.35;
-  const bridgeDeck = new THREE.Mesh(
-    new THREE.BoxGeometry(26, 3.5, 920),
-    new THREE.MeshStandardMaterial({ color: 0x475569, flatShading: true })
-  );
+  bridgeGroup.position.set(-3010, WATER_LEVEL + 16, 2650);
+  bridgeGroup.rotation.y = Math.PI / 2;
+  const spanHalf = 410; // spans x = -3420 .. -2600
+
+  const bridgeDeckMat = new THREE.MeshStandardMaterial({ color: 0x475569, flatShading: true });
+  const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(26, 3.5, spanHalf * 2 - 140), bridgeDeckMat);
   bridgeGroup.add(bridgeDeck);
+
+  // Sloped approach ramps & concrete abutments grounded firmly into both shores
   const bridgePylonMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, flatShading: true });
-  for (const bz of [-220, 220]) {
+  const abutmentMat = new THREE.MeshStandardMaterial({ color: 0x64748b, flatShading: true });
+  const cableMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, flatShading: true });
+
+  for (const endDir of [-1, 1]) {
+    // Sloped ramp connecting elevated span (y=0 local -> 13m world) down to shore ground (~2-3m world)
+    const ramp = new THREE.Mesh(new THREE.BoxGeometry(26, 3.5, 110), bridgeDeckMat);
+    ramp.position.set(0, -5.2, endDir * (spanHalf - 25));
+    ramp.rotation.x = endDir * 0.095;
+    bridgeGroup.add(ramp);
+
+    // Solid concrete shore abutment pier extending deep into land
+    const abutment = new THREE.Mesh(new THREE.BoxGeometry(30, 26, 48), abutmentMat);
+    abutment.position.set(0, -18, endDir * (spanHalf + 18));
+    abutment.castShadow = true;
+    abutment.receiveShadow = true;
+    bridgeGroup.add(abutment);
+  }
+
+  for (const bz of [-160, 160]) {
     for (const bx of [-13, 13]) {
-      const pylon = new THREE.Mesh(new THREE.BoxGeometry(5.5, 92, 7.5), bridgePylonMat);
-      pylon.position.set(bx, 28, bz);
+      // Tower extending down to seabed caisson
+      const pylon = new THREE.Mesh(new THREE.BoxGeometry(5.5, 96, 7.5), bridgePylonMat);
+      pylon.position.set(bx, 22, bz);
       pylon.castShadow = true;
       bridgeGroup.add(pylon);
+
+      // Underwater/shore concrete caisson base
+      const caisson = new THREE.Mesh(new THREE.BoxGeometry(10, 24, 14), abutmentMat);
+      caisson.position.set(bx, -22, bz);
+      bridgeGroup.add(caisson);
+
+      // Diagonal suspension cables from tower top toward midspan and shore
+      for (const cableLen of [135, -135]) {
+        const cable = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 155), cableMat);
+        cable.position.set(bx, 34, bz + cableLen * 0.55);
+        cable.rotation.x = cableLen > 0 ? 0.39 : -0.39;
+        bridgeGroup.add(cable);
+      }
     }
     const crossBar = new THREE.Mesh(new THREE.BoxGeometry(31, 5, 6), bridgePylonMat);
-    crossBar.position.set(0, 68, bz);
+    crossBar.position.set(0, 64, bz);
     bridgeGroup.add(crossBar);
   }
   cityGroup.add(bridgeGroup);
