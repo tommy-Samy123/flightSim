@@ -308,6 +308,12 @@ export function getTerrainBiomeColor(x, z, h) {
   return [r, g, b];
 }
 
+export function getAirportConnectorOffsets(airport) {
+  const endOffset = airport.length * 0.5 - 70;
+  const midOffset = Math.round(endOffset / 3);
+  return [endOffset, midOffset, -midOffset, -endOffset];
+}
+
 /**
  * Returns true when the aircraft is over paved airport surfaces at ANY airport.
  */
@@ -326,17 +332,15 @@ export function isOnPavedSurface(x, z) {
 
     const apronMinX = s > 0 ? 68 : -148;
     const apronMaxX = s > 0 ? 148 : -68;
-    const onApron = lx >= apronMinX && lx <= apronMaxX && lz >= -190 && lz <= 190;
+    const onApron = lx >= apronMinX && lx <= apronMaxX && lz >= -230 && lz <= 230;
 
     const connMinX = s > 0 ? 20 : -70;
     const connMaxX = s > 0 ? 70 : -20;
-    const connZ1 = halfLen - 70;
-    const connZ2 = 0;
-    const connZ3 = -(halfLen - 70);
+    const connOffsets = getAirportConnectorOffsets(airport);
     const onConnector =
       lx >= connMinX &&
       lx <= connMaxX &&
-      (Math.abs(lz - connZ1) <= 12 || Math.abs(lz - connZ2) <= 12 || Math.abs(lz - connZ3) <= 12);
+      connOffsets.some((cz) => Math.abs(lz - cz) <= 12);
 
     if (onRunway || onTaxiway || onApron || onConnector) {
       return true;

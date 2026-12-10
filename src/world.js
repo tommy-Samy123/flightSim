@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   AIRPORTS,
   CITY_DISTRICTS,
+  getAirportConnectorOffsets,
   getTerrainBiomeColor,
   getTerrainHeight,
   hash2D,
@@ -213,14 +214,20 @@ function buildSingleAirport(airport, mats) {
   group.add(taxiLine);
 
   const connX = s * 35;
-  for (const cz of [halfLen - 70, 0, -(halfLen - 70)]) {
+  const connLineGeo = new THREE.PlaneGeometry(36, 0.45);
+  for (const cz of getAirportConnectorOffsets(airport)) {
     const conn = new THREE.Mesh(new THREE.BoxGeometry(28, 0.1, 16), mats.asphalt);
     conn.position.set(connX, 0.01, cz);
     conn.receiveShadow = true;
     group.add(conn);
+
+    const connLine = new THREE.Mesh(connLineGeo, mats.yellowPaint);
+    connLine.rotation.x = -Math.PI / 2;
+    connLine.position.set(s * 39, 0.075, cz);
+    group.add(connLine);
   }
 
-  const apron = new THREE.Mesh(new THREE.BoxGeometry(78, 0.1, 380), mats.apron);
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(78, 0.1, 460), mats.apron);
   apron.position.set(s * 106, 0.015, 0);
   apron.receiveShadow = true;
   group.add(apron);
