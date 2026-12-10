@@ -733,14 +733,16 @@ export function createFlightPhysics(initialType = 'cessna') {
       }
     } else if (state.onWater) {
       const horizSpeed = Math.hypot(velocity.x, velocity.z);
-      if (horizSpeed > 0.05) {
+      if (horizSpeed > 0.05 || effectiveThrottle > 0.01) {
         const baseWaterDrag = gearDeployed ? spec.waterDragGearDown : spec.waterDragGearUp;
         const quadDrag = spec.hasFloats && !gearDeployed ? 0.0025 : 0.008;
         const waterDragAccel = baseWaterDrag * gravity + quadDrag * horizSpeed * horizSpeed;
         const decel = Math.min(horizSpeed, waterDragAccel * subDt);
-        const scale = (horizSpeed - decel) / horizSpeed;
-        velocity.x *= scale;
-        velocity.z *= scale;
+        if (horizSpeed > 1e-4) {
+          const scale = (horizSpeed - decel) / horizSpeed;
+          velocity.x *= scale;
+          velocity.z *= scale;
+        }
 
         if (horizSpeed > 5.5) {
           waterSprayAccum += subDt;
