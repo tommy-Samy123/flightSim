@@ -10,10 +10,12 @@ export function createControls({
   onReset,
   onToggleHelp,
   onPointerLockChange,
+  onMouseControlChange,
 }) {
   const keys = new Set();
 
   let pointerLocked = false;
+  let mouseControlEnabled = true;
   let invertPitch = false;
 
   // Raw target stick coordinates in [-1, 1]
@@ -40,7 +42,7 @@ export function createControls({
   }
 
   function handleMouseMove(e) {
-    if (isMapOpen?.()) return;
+    if (!mouseControlEnabled || isMapOpen?.()) return;
     const pitchSign = invertPitch ? -1 : 1;
 
     if (pointerLocked) {
@@ -105,6 +107,9 @@ export function createControls({
       case 'KeyL':
         togglePointerLock();
         break;
+      case 'KeyX':
+        toggleMouseControl();
+        break;
       case 'KeyR':
         resetStick();
         onReset?.();
@@ -138,8 +143,25 @@ export function createControls({
     if (document.pointerLockElement === canvas) {
       document.exitPointerLock();
     } else {
+      if (!mouseControlEnabled) {
+        mouseControlEnabled = true;
+        onMouseControlChange?.(true);
+      }
       canvas.requestPointerLock?.();
     }
+  }
+
+  function toggleMouseControl() {
+    mouseControlEnabled = !mouseControlEnabled;
+    if (!mouseControlEnabled) {
+      targetRoll = 0;
+      targetPitch = 0;
+      if (document.pointerLockElement === canvas) {
+        document.exitPointerLock();
+      }
+    }
+    onMouseControlChange?.(mouseControlEnabled);
+    return mouseControlEnabled;
   }
 
   function resetStick() {
@@ -184,12 +206,14 @@ export function createControls({
       };
     },
     togglePointerLock,
+    toggleMouseControl,
     toggleInvertPitch() {
       invertPitch = !invertPitch;
       return invertPitch;
     },
     isInvertPitch: () => invertPitch,
     isPointerLocked: () => pointerLocked,
+    isMouseControlEnabled: () => mouseControlEnabled,
     resetStick,
     dispose() {
       window.removeEventListener('mousemove', handleMouseMove);

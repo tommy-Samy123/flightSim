@@ -123,6 +123,7 @@ export function createHud({
   onCameraClick,
   onResetCamClick,
   onMouseModeClick,
+  onMouseControlClick,
   onInvertYClick,
   onResetClick,
 }) {
@@ -165,6 +166,7 @@ export function createHud({
     btnCamera: document.getElementById('btn-camera'),
     btnResetCam: document.getElementById('btn-reset-cam'),
     btnMouseMode: document.getElementById('btn-mouse-mode'),
+    btnMouseControl: document.getElementById('btn-mouse-control'),
     btnInvertY: document.getElementById('btn-invert-y'),
     btnReset: document.getElementById('btn-reset'),
     btnHelp: document.getElementById('btn-help'),
@@ -290,6 +292,7 @@ export function createHud({
   els.btnCamera.addEventListener('click', () => onCameraClick?.());
   els.btnResetCam.addEventListener('click', () => onResetCamClick?.());
   els.btnMouseMode.addEventListener('click', () => onMouseModeClick?.());
+  els.btnMouseControl?.addEventListener('click', () => onMouseControlClick?.());
   els.btnInvertY.addEventListener('click', () => onInvertYClick?.());
   els.btnReset.addEventListener('click', () => onResetClick?.());
   els.btnCrashReset.addEventListener('click', () => onResetClick?.());
@@ -322,6 +325,11 @@ export function createHud({
     setMouseModeLabel(locked) {
       els.btnMouseMode.textContent = locked ? 'MOUSE: LOCKED' : 'MOUSE: FREE';
       els.btnMouseMode.classList.toggle('active', locked);
+    },
+    setMouseControlLabel(enabled) {
+      if (!els.btnMouseControl) return;
+      els.btnMouseControl.textContent = enabled ? 'YOKE: ON [X]' : 'YOKE: OFF [X]';
+      els.btnMouseControl.classList.toggle('warn', !enabled);
     },
     setInvertYLabel(inverted) {
       els.btnInvertY.textContent = inverted ? 'PITCH: INV' : 'PITCH: NORM';

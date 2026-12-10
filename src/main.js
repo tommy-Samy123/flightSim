@@ -166,6 +166,7 @@ function init() {
     onCameraClick: cycleCamera,
     onResetCamClick: resetActiveCameraView,
     onMouseModeClick: () => controls.togglePointerLock(),
+    onMouseControlClick: () => controls.toggleMouseControl(),
     onInvertYClick: () => {
       const inverted = controls.toggleInvertPitch();
       hud.setInvertYLabel(inverted);
@@ -185,6 +186,7 @@ function init() {
     onReset: () => !hangarOpen && resetSimulation(),
     onToggleHelp: () => hud.toggleHelp(),
     onPointerLockChange: (locked) => hud.setMouseModeLabel(locked),
+    onMouseControlChange: (enabled) => hud.setMouseControlLabel(enabled),
   });
 
   function raycastCockpitScreen(clientX, clientY) {
