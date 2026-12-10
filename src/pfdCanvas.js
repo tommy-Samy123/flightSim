@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { hitTestMapTarget, renderNavMap } from './mapRenderer.js';
+import { WORLD_CENTER_X, WORLD_CENTER_Z } from './worldData.js';
 
 const W = 512;
 const H = 312;
@@ -18,7 +20,6 @@ export function createCockpitPfdDisplay() {
 
   function drawHorizon(state) {
     ctx.save();
-    // Clip central attitude area
     const clipX = 112;
     const clipY = 38;
     const clipW = W - 224;
@@ -27,7 +28,6 @@ export function createCockpitPfdDisplay() {
     ctx.rect(clipX, clipY, clipW, clipH);
     ctx.clip();
 
-    // Rotate & shift artificial horizon inside central display
     const maxPitch = state.maxHudPitchDeg || 30;
     const maxShift = maxPitch * PX_PER_DEG + 24;
     ctx.save();
@@ -36,7 +36,6 @@ export function createCockpitPfdDisplay() {
     const pitchShift = Math.max(-maxShift, Math.min(maxShift, state.pitchDeg * PX_PER_DEG));
     ctx.translate(0, pitchShift);
 
-    // Sky & Ground (oversized to support up to ±80° jet pitch)
     const skyGrad = ctx.createLinearGradient(0, -420, 0, 0);
     skyGrad.addColorStop(0, '#0369a1');
     skyGrad.addColorStop(1, '#38bdf8');
@@ -49,7 +48,6 @@ export function createCockpitPfdDisplay() {
     ctx.fillStyle = gndGrad;
     ctx.fillRect(-320, 0, 640, 480);
 
-    // Horizon line
     ctx.strokeStyle = '#f8fafc';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
@@ -57,7 +55,6 @@ export function createCockpitPfdDisplay() {
     ctx.lineTo(260, 0);
     ctx.stroke();
 
-    // Pitch ladder (5° increments up to ±maxPitch)
     ctx.font = '700 12px Consolas, monospace';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#f8fafc';
@@ -85,7 +82,6 @@ export function createCockpitPfdDisplay() {
     }
     ctx.restore();
 
-    // Fixed bank scale arc (5° to 30° left & right)
     const arcR = 96;
     ctx.strokeStyle = 'rgba(248, 250, 252, 0.8)';
     ctx.font = '700 10px Consolas, monospace';
@@ -111,7 +107,6 @@ export function createCockpitPfdDisplay() {
       }
     }
 
-    // Rotating bank pointer (tilts toward the banked wing)
     ctx.save();
     ctx.translate(CX, CY);
     ctx.rotate((-state.rollDeg * Math.PI) / 180);
@@ -124,7 +119,6 @@ export function createCockpitPfdDisplay() {
     ctx.fill();
     ctx.restore();
 
-    // Fixed amber aircraft boresight symbol
     ctx.strokeStyle = '#f59e0b';
     ctx.fillStyle = '#f59e0b';
     ctx.lineWidth = 3;
@@ -138,7 +132,6 @@ export function createCockpitPfdDisplay() {
     ctx.arc(CX, CY, 3.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Yoke position reticle
     const yx = CX + state.rollInput * 56;
     const yy = CY + state.pitchInput * 56;
     ctx.strokeStyle = '#38bdf8';
@@ -152,15 +145,12 @@ export function createCockpitPfdDisplay() {
     ctx.restore();
   }
 
-  function render(state) {
-    // Dark avionics background
+  function render(state, navTelemetry) {
     ctx.fillStyle = '#09111e';
     ctx.fillRect(0, 0, W, H);
 
-    // Central attitude indicator
     drawHorizon(state);
 
-    // Side tape panels (Left: IAS / THR, Right: ALT / V/S)
     ctx.fillStyle = 'rgba(11, 18, 32, 0.94)';
     ctx.fillRect(0, 38, 112, H - 72);
     ctx.fillRect(W - 112, 38, 112, H - 72);
@@ -169,16 +159,17 @@ export function createCockpitPfdDisplay() {
     ctx.lineWidth = 1.5;
     ctx.strokeRect(112, 38, W - 224, H - 72);
 
-    // Top bar: HDG + RWY DIST + Flight Mode
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(0, 0, W, 38);
-    ctx.fillStyle = '#8ea4be';
+    ctx.fillStyle = navTelemetry?.hasRoute ? '#38bdf8' : '#8ea4be';
     ctx.font = '700 11px Consolas, monospace';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`RWY ${state.runwayDistanceNm.toFixed(1)} NM`, 12, 19);
+    const topNavTxt = navTelemetry?.hasRoute
+      ? `DST ${navTelemetry.activeWaypoint.label} ${navTelemetry.legDistanceNm.toFixed(1)}NM`
+      : `RWY ${state.runwayDistanceNm.toFixed(1)} NM`;
+    ctx.fillText(topNavTxt, 12, 19);
 
-    // Heading box centered
     ctx.fillStyle = '#1e293b';
     ctx.fillRect(CX - 46, 5, 92, 28);
     ctx.strokeStyle = '#38bdf8';
@@ -204,7 +195,6 @@ export function createCockpitPfdDisplay() {
             : `${state.aglFeet} FT AGL`;
     ctx.fillText(modeTxt, W - 12, 19);
 
-    // Left panel: IAS + THR + RPM
     ctx.textAlign = 'left';
     ctx.fillStyle = '#8ea4be';
     ctx.font = '700 11px Consolas, monospace';
@@ -222,7 +212,6 @@ export function createCockpitPfdDisplay() {
     ctx.font = '700 18px Consolas, monospace';
     ctx.fillText(`${Math.round(state.throttle * 100)}%`, 14, 174);
 
-    // Throttle bar
     ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
     ctx.fillRect(14, 190, 82, 8);
     ctx.fillStyle = '#22c55e';
@@ -232,7 +221,6 @@ export function createCockpitPfdDisplay() {
     ctx.font = '700 11px Consolas, monospace';
     ctx.fillText(`RPM ${Math.round(state.rpm)}`, 14, 218);
 
-    // Right panel: ALT + V/S + Pitch/Bank
     ctx.textAlign = 'right';
     ctx.fillStyle = '#8ea4be';
     ctx.font = '700 11px Consolas, monospace';
@@ -262,7 +250,6 @@ export function createCockpitPfdDisplay() {
     ctx.font = '700 11px Consolas, monospace';
     ctx.fillText(`P${pSign}${pRound}° B${bDir}${Math.abs(bRound)}°`, W - 14, 220);
 
-    // Bottom status bar: ENG, FLAPS, GEAR, Alerts
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(0, H - 34, W, 34);
     ctx.textAlign = 'left';
@@ -278,7 +265,6 @@ export function createCockpitPfdDisplay() {
     ctx.fillStyle = inTransit ? '#f59e0b' : state.gearDown ? '#22c55e' : '#94a3b8';
     ctx.fillText(`GEAR ${inTransit ? 'TRN' : state.gearDown ? 'DN' : 'UP'}`, 184, H - 17);
 
-    // Warning badge on bottom right
     ctx.textAlign = 'right';
     if (state.stalling) {
       ctx.fillStyle = '#ef4444';
@@ -304,6 +290,629 @@ export function createCockpitPfdDisplay() {
 }
 
 /**
+ * Interactive second cockpit panel (MFD Navigation Map) for Cessna, Seaplane, and Jet.
+ */
+export function createCockpitMfdDisplay() {
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+
+  const zoomLevels = [54, 30, 16]; // meters per pixel
+  let zoomIdx = 0;
+  let followPlane = false;
+  let lastProjector = null;
+  let hoverButtonId = null;
+
+  const mapRect = { x: 0, y: 34, w: W, h: H - 72 };
+  const buttons = [
+    { id: 'KSKY', label: 'KSKY', x: 8, y: H - 32, w: 54, h: 26 },
+    { id: 'KVTX', label: 'KVTX', x: 68, y: H - 32, w: 54, h: 26 },
+    { id: 'KCRN', label: 'KCRN', x: 128, y: H - 32, w: 54, h: 26 },
+    { id: 'MODE', label: 'DIR', x: 194, y: H - 32, w: 56, h: 26 },
+    { id: 'CLR', label: 'CLR', x: 256, y: H - 32, w: 46, h: 26 },
+    { id: 'FOLLOW', label: 'CTR', x: 314, y: H - 32, w: 48, h: 26 },
+    { id: 'ZOUT', label: '-', x: 368, y: H - 32, w: 32, h: 26 },
+    { id: 'ZIN', label: '+', x: 404, y: H - 32, w: 32, h: 26 },
+    { id: 'BIGMAP', label: 'MAP[M]', x: 442, y: H - 32, w: 62, h: 26 },
+  ];
+
+  function drawSoftkeys(navTelemetry) {
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, H - 38, W, 38);
+    ctx.strokeStyle = 'rgba(148, 179, 214, 0.25)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, H - 38);
+    ctx.lineTo(W, H - 38);
+    ctx.stroke();
+
+    const activeId = navTelemetry?.activeWaypoint?.airport?.id || null;
+    const isMulti = navTelemetry?.routeMode === 'multi';
+
+    for (const btn of buttons) {
+      let label = btn.label;
+      let active = false;
+      if (btn.id === 'MODE') {
+        label = isMulti ? 'LEG+' : 'DIR';
+        active = isMulti;
+      } else if (btn.id === 'FOLLOW') {
+        active = followPlane;
+      } else if (btn.id === activeId) {
+        active = true;
+      }
+
+      const hovered = hoverButtonId === btn.id;
+      ctx.fillStyle = active
+        ? 'rgba(14, 165, 233, 0.36)'
+        : hovered
+          ? 'rgba(51, 65, 85, 0.9)'
+          : 'rgba(30, 41, 59, 0.85)';
+      ctx.strokeStyle = active
+        ? '#38bdf8'
+        : hovered
+          ? '#94a3b8'
+          : 'rgba(148, 179, 214, 0.28)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = active ? '#7dd3fc' : btn.id === 'BIGMAP' ? '#38bdf8' : '#e2e8f0';
+      ctx.font = '700 11px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, btn.x + btn.w * 0.5, btn.y + btn.h * 0.5 + 0.5);
+    }
+  }
+
+  function render(state, navTelemetry) {
+    ctx.fillStyle = '#09111e';
+    ctx.fillRect(0, 0, W, H);
+
+    const mpp = zoomLevels[zoomIdx];
+    const centerX = followPlane || zoomIdx > 0 ? state.position.x : WORLD_CENTER_X;
+    const centerZ = followPlane || zoomIdx > 0 ? state.position.z : WORLD_CENTER_Z;
+
+    lastProjector = renderNavMap(ctx, mapRect, state, navTelemetry, {
+      centerWorldX: centerX,
+      centerWorldZ: centerZ,
+      metersPerPixel: mpp,
+      rotationRad: 0,
+      showGrid: true,
+      showRunwayDetails: zoomIdx > 0,
+      compact: true,
+      aircraftSize: 9,
+    });
+
+    // Top bar
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, W, 34);
+    ctx.strokeStyle = 'rgba(148, 179, 214, 0.25)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, 34);
+    ctx.lineTo(W, 34);
+    ctx.stroke();
+
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 11px Consolas, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillText('MFD NAV', 10, 17);
+
+    if (navTelemetry?.hasRoute) {
+      const wp = navTelemetry.activeWaypoint;
+      const rwyTxt = navTelemetry.recommendedRunway ? ` RWY ${navTelemetry.recommendedRunway}` : '';
+      const brgTxt = `${String(navTelemetry.bearingDeg).padStart(3, '0')}°`;
+      ctx.fillStyle = '#f8fafc';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        `→ ${wp.label} · ${navTelemetry.legDistanceNm.toFixed(1)} NM · ${brgTxt}${rwyTxt}`,
+        W * 0.52,
+        17
+      );
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#f59e0b';
+      const legInfo =
+        navTelemetry.waypoints.length > 1
+          ? `LEG ${navTelemetry.activeIndex + 1}/${navTelemetry.waypoints.length}`
+          : 'DIRECT';
+      ctx.fillText(legInfo, W - 10, 17);
+    } else {
+      ctx.fillStyle = '#94a3b8';
+      ctx.textAlign = 'center';
+      ctx.fillText('TAP AIRPORT OR [M] TO SET ROUTE', W * 0.56, 17);
+    }
+
+    drawSoftkeys(navTelemetry);
+    texture.needsUpdate = true;
+  }
+
+  function handlePointer(uv, nav, onOpenBigMap, isClick) {
+    if (!uv) {
+      hoverButtonId = null;
+      return false;
+    }
+    const sx = uv.x * W;
+    const sy = (1 - uv.y) * H;
+
+    for (const btn of buttons) {
+      if (sx >= btn.x && sx <= btn.x + btn.w && sy >= btn.y && sy <= btn.y + btn.h) {
+        hoverButtonId = btn.id;
+        if (!isClick) return true;
+        if (btn.id === 'KSKY' || btn.id === 'KVTX' || btn.id === 'KCRN') {
+          nav.handleMapSelection({ kind: 'airport', airport: { id: btn.id } });
+        } else if (btn.id === 'MODE') {
+          nav.toggleRouteMode();
+        } else if (btn.id === 'CLR') {
+          nav.clearRoute();
+        } else if (btn.id === 'FOLLOW') {
+          followPlane = !followPlane;
+        } else if (btn.id === 'ZIN') {
+          zoomIdx = Math.min(zoomLevels.length - 1, zoomIdx + 1);
+        } else if (btn.id === 'ZOUT') {
+          zoomIdx = Math.max(0, zoomIdx - 1);
+        } else if (btn.id === 'BIGMAP') {
+          onOpenBigMap?.();
+        }
+        return true;
+      }
+    }
+    hoverButtonId = null;
+
+    if (
+      isClick &&
+      lastProjector &&
+      sx >= mapRect.x &&
+      sx <= mapRect.x + mapRect.w &&
+      sy >= mapRect.y &&
+      sy <= mapRect.y + mapRect.h
+    ) {
+      const target = hitTestMapTarget(sx, sy, lastProjector, 26);
+      nav.handleMapSelection(target);
+      return true;
+    }
+
+    return false;
+  }
+
+  return {
+    texture,
+    render,
+    handleClick: (uv, nav, onOpenBigMap) => handlePointer(uv, nav, onOpenBigMap, true),
+    handleHover: (uv) => handlePointer(uv, null, null, false),
+  };
+}
+
+/**
+ * Authentic Tesla Center Touchscreen split-screen layout for the Roadster:
+ * Left card: Drive/Flight gear bar + Speed + Compact Horizon + ALT/V/S + EV/VTOL chips.
+ * Right card: Interactive Tesla Navigation Map with visible runway orientations & route dock.
+ */
+export function createTeslaCockpitDisplay() {
+  const TW = 768;
+  const TH = 420;
+  const canvas = document.createElement('canvas');
+  canvas.width = TW;
+  canvas.height = TH;
+  const ctx = canvas.getContext('2d');
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+
+  const zoomLevels = [50, 28, 15];
+  let zoomIdx = 0;
+  let followPlane = false;
+  let lastProjector = null;
+  let hoverButtonId = null;
+
+  const leftRect = { x: 10, y: 42, w: 268, h: TH - 52 };
+  const mapRect = { x: 288, y: 42, w: TW - 298, h: TH - 52 };
+
+  // Floating dock pills at bottom of Tesla Map
+  const dockY = mapRect.y + mapRect.h - 36;
+  const buttons = [
+    { id: 'KSKY', label: 'KSKY', x: mapRect.x + 10, y: dockY, w: 54, h: 28 },
+    { id: 'KVTX', label: 'KVTX', x: mapRect.x + 70, y: dockY, w: 54, h: 28 },
+    { id: 'KCRN', label: 'KCRN', x: mapRect.x + 130, y: dockY, w: 54, h: 28 },
+    { id: 'MODE', label: 'DIR', x: mapRect.x + 194, y: dockY, w: 52, h: 28 },
+    { id: 'CLR', label: 'CLR', x: mapRect.x + 252, y: dockY, w: 46, h: 28 },
+    { id: 'FOLLOW', label: 'CTR', x: mapRect.x + 304, y: dockY, w: 44, h: 28 },
+    { id: 'ZOUT', label: '-', x: mapRect.x + 354, y: dockY, w: 28, h: 28 },
+    { id: 'ZIN', label: '+', x: mapRect.x + 386, y: dockY, w: 28, h: 28 },
+    { id: 'BIGMAP', label: 'MAP', x: mapRect.x + 420, y: dockY, w: 44, h: 28 },
+  ];
+
+  function drawCompactHorizon(state, cx, cy, r) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.clip();
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate((state.rollDeg * Math.PI) / 180);
+    const maxPitch = state.maxHudPitchDeg || 80;
+    const pxPerDeg = 1.65;
+    const pitchShift = Math.max(-maxPitch * pxPerDeg, Math.min(maxPitch * pxPerDeg, state.pitchDeg * pxPerDeg));
+    ctx.translate(0, pitchShift);
+
+    ctx.fillStyle = '#0c4a6e';
+    ctx.fillRect(-160, -220, 320, 220);
+    ctx.fillStyle = '#451a03';
+    ctx.fillRect(-160, 0, 320, 220);
+
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(-120, 0);
+    ctx.lineTo(120, 0);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(248, 250, 252, 0.7)';
+    ctx.lineWidth = 1.1;
+    for (let deg = -30; deg <= 30; deg += 10) {
+      if (deg === 0) continue;
+      const y = -deg * pxPerDeg;
+      ctx.beginPath();
+      ctx.moveTo(-16, y);
+      ctx.lineTo(16, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Boresight + Yoke dot
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(cx - 18, cy);
+    ctx.lineTo(cx - 6, cy);
+    ctx.moveTo(cx + 6, cy);
+    ctx.lineTo(cx + 18, cy);
+    ctx.stroke();
+
+    const yx = cx + state.rollInput * (r * 0.65);
+    const yy = cy + state.pitchInput * (r * 0.65);
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.55)';
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(yx, yy, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(148, 179, 214, 0.35)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  function render(state, navTelemetry) {
+    // Sleek Tesla dark UI background
+    ctx.fillStyle = '#090d14';
+    ctx.fillRect(0, 0, TW, TH);
+
+    // 1. Top Tesla Status Bar
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(0, 0, TW, 34);
+    ctx.textBaseline = 'middle';
+
+    // Drive / Flight selector strip (P | D | FLT | HVR)
+    const activeMode = !state.engineOn
+      ? 'P'
+      : state.onGround
+        ? 'D'
+        : state.airspeedKnots < 45
+          ? 'HVR'
+          : 'FLT';
+    const modes = ['P', 'D', 'FLT', 'HVR'];
+    let mx = 16;
+    ctx.font = '700 13px "Segoe UI", Consolas, sans-serif';
+    ctx.textAlign = 'center';
+    for (const m of modes) {
+      const isAct = m === activeMode;
+      if (isAct) {
+        ctx.fillStyle = m === 'P' ? '#334155' : '#0284c7';
+        ctx.beginPath();
+        ctx.roundRect(mx - 14, 6, 32, 22, 5);
+        ctx.fill();
+      }
+      ctx.fillStyle = isAct ? '#ffffff' : '#64748b';
+      ctx.fillText(m, mx + 2, 17);
+      mx += 36;
+    }
+
+    // Center route / status pill
+    ctx.font = '700 12px Consolas, monospace';
+    ctx.textAlign = 'center';
+    if (navTelemetry?.hasRoute) {
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillText(
+        `NAV → ${navTelemetry.activeWaypoint.label} · ${navTelemetry.legDistanceNm.toFixed(1)} NM · ${String(navTelemetry.bearingDeg).padStart(3, '0')}°`,
+        TW * 0.54,
+        17
+      );
+    } else {
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText('ROADSTER FLIGHT OS · SELECT DESTINATION', TW * 0.54, 17);
+    }
+
+    // Right heading + engine dot
+    ctx.textAlign = 'right';
+    ctx.fillStyle = state.engineOn ? '#22c55e' : '#ef4444';
+    ctx.beginPath();
+    ctx.arc(TW - 92, 17, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '700 13px Consolas, monospace';
+    ctx.fillText(`HDG ${String(state.headingDeg).padStart(3, '0')}°`, TW - 14, 17);
+
+    // 2. Left Card: Vehicle & Flight Telemetry (Tesla Status Card)
+    ctx.fillStyle = '#111827';
+    ctx.strokeStyle = 'rgba(148, 179, 214, 0.2)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(leftRect.x, leftRect.y, leftRect.w, leftRect.h, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    // Speed readout (Tesla huge top-left speedometer)
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '700 50px "Segoe UI", Consolas, sans-serif';
+    ctx.fillText(String(state.airspeedKnots), leftRect.x + 18, leftRect.y + 42);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = '700 12px Consolas, monospace';
+    ctx.fillText('KTS', leftRect.x + 18, leftRect.y + 74);
+
+    // Throttle / Power Meter bar on right of speed
+    const thrPct = Math.round(state.throttle * 100);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '700 11px Consolas, monospace';
+    ctx.fillText(`PWR ${thrPct}%`, leftRect.x + leftRect.w - 18, leftRect.y + 28);
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.2)';
+    ctx.beginPath();
+    ctx.roundRect(leftRect.x + leftRect.w - 102, leftRect.y + 40, 84, 8, 4);
+    ctx.fill();
+    ctx.fillStyle = state.vtolInput > 0 ? '#38bdf8' : '#22c55e';
+    ctx.beginPath();
+    ctx.roundRect(leftRect.x + leftRect.w - 102, leftRect.y + 40, Math.max(4, 84 * state.throttle), 8, 4);
+    ctx.fill();
+
+    // Pitch / Bank text under PWR
+    const pRound = Math.round(state.pitchDeg);
+    const bRound = Math.round(-state.rollDeg);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText(`P${pRound >= 0 ? '+' : ''}${pRound}° B${Math.abs(bRound)}°`, leftRect.x + leftRect.w - 18, leftRect.y + 66);
+
+    // Compact Autopilot / Attitude Horizon Sphere
+    drawCompactHorizon(state, leftRect.x + leftRect.w * 0.5, leftRect.y + 152, 54);
+
+    // Altitude & V/S split tiles
+    const tileY = leftRect.y + 224;
+    const tileW = 116;
+    for (let i = 0; i < 2; i += 1) {
+      const tx = leftRect.x + 14 + i * (tileW + 12);
+      ctx.fillStyle = '#0b101b';
+      ctx.strokeStyle = 'rgba(148, 179, 214, 0.16)';
+      ctx.beginPath();
+      ctx.roundRect(tx, tileY, tileW, 64, 8);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#64748b';
+    ctx.font = '700 10px Consolas, monospace';
+    ctx.fillText('ALTITUDE', leftRect.x + 24, tileY + 16);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '700 22px Consolas, monospace';
+    ctx.fillText(`${state.altitudeFeet}`, leftRect.x + 24, tileY + 42);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = '700 10px Consolas, monospace';
+    ctx.fillText('FT', leftRect.x + 98, tileY + 44);
+
+    const vsX = leftRect.x + 14 + tileW + 22;
+    ctx.fillStyle = '#64748b';
+    ctx.fillText('VERT SPD', vsX, tileY + 16);
+    const vsSign = state.verticalSpeedFpm > 0 ? '+' : '';
+    ctx.fillStyle = state.verticalSpeedFpm < -800 ? '#f59e0b' : '#f8fafc';
+    ctx.font = '700 20px Consolas, monospace';
+    ctx.fillText(`${vsSign}${state.verticalSpeedFpm}`, vsX, tileY + 42);
+
+    // Bottom 4 Tesla quick-status chips
+    const chipY = leftRect.y + 302;
+    const chipW = 56;
+    const chips = [
+      { lbl: 'ENG', val: state.engineOn ? 'ON' : 'OFF', on: state.engineOn },
+      { lbl: 'AERO', val: `${state.targetFlapAngle}°`, on: state.targetFlapAngle > 0 },
+      { lbl: 'WHLS', val: state.gearDown ? 'DN' : 'UP', on: state.gearDown },
+      { lbl: 'VTOL', val: state.vtolInput > 0 ? 'ASC' : state.vtolInput < 0 ? 'DSC' : 'AUTO', on: state.vtolInput !== 0 },
+    ];
+    chips.forEach((ch, idx) => {
+      const cx = leftRect.x + 14 + idx * (chipW + 5);
+      ctx.fillStyle = ch.on ? 'rgba(14, 165, 233, 0.2)' : '#0b101b';
+      ctx.strokeStyle = ch.on ? '#38bdf8' : 'rgba(148, 179, 214, 0.16)';
+      ctx.beginPath();
+      ctx.roundRect(cx, chipY, chipW, 48, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#64748b';
+      ctx.font = '700 9px Consolas, monospace';
+      ctx.fillText(ch.lbl, cx + chipW * 0.5, chipY + 15);
+      ctx.fillStyle = ch.on ? '#7dd3fc' : '#cbd5e1';
+      ctx.font = '700 12px Consolas, monospace';
+      ctx.fillText(ch.val, cx + chipW * 0.5, chipY + 34);
+    });
+
+    // 3. Right Card: Tesla Navigation Map
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(mapRect.x, mapRect.y, mapRect.w, mapRect.h, 12);
+    ctx.clip();
+
+    const mpp = zoomLevels[zoomIdx];
+    const centerX = followPlane || zoomIdx > 0 ? state.position.x : WORLD_CENTER_X;
+    const centerZ = followPlane || zoomIdx > 0 ? state.position.z : WORLD_CENTER_Z;
+
+    lastProjector = renderNavMap(ctx, mapRect, state, navTelemetry, {
+      centerWorldX: centerX,
+      centerWorldZ: centerZ,
+      metersPerPixel: mpp,
+      rotationRad: 0,
+      showGrid: true,
+      showRunwayDetails: true,
+      compact: true,
+      aircraftSize: 10,
+    });
+
+    // Floating Tesla Turn/Nav Card (top-left of map)
+    if (navTelemetry?.hasRoute) {
+      const wp = navTelemetry.activeWaypoint;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(mapRect.x + 10, mapRect.y + 10, 238, 48, 9);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = '700 13px Consolas, monospace';
+      const rwyTxt = navTelemetry.recommendedRunway ? ` · RWY ${navTelemetry.recommendedRunway}` : '';
+      ctx.fillText(`${wp.label}${rwyTxt}`, mapRect.x + 20, mapRect.y + 25);
+
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '700 11px Consolas, monospace';
+      const eteTxt = navTelemetry.eteMinutes ? ` · ${Math.ceil(navTelemetry.eteMinutes)}m` : '';
+      ctx.fillText(
+        `${navTelemetry.legDistanceNm.toFixed(1)} NM · BRG ${String(navTelemetry.bearingDeg).padStart(3, '0')}°${eteTxt}`,
+        mapRect.x + 20,
+        mapRect.y + 44
+      );
+    }
+
+    // Floating Tesla Bottom Map Dock
+    ctx.fillStyle = 'rgba(11, 16, 26, 0.86)';
+    ctx.beginPath();
+    ctx.roundRect(mapRect.x + 6, dockY - 4, mapRect.w - 12, 36, 9);
+    ctx.fill();
+
+    const activeId = navTelemetry?.activeWaypoint?.airport?.id || null;
+    const isMulti = navTelemetry?.routeMode === 'multi';
+    for (const btn of buttons) {
+      let label = btn.label;
+      let active = false;
+      if (btn.id === 'MODE') {
+        label = isMulti ? 'LEG+' : 'DIR';
+        active = isMulti;
+      } else if (btn.id === 'FOLLOW') {
+        active = followPlane;
+      } else if (btn.id === activeId) {
+        active = true;
+      }
+
+      const hovered = hoverButtonId === btn.id;
+      ctx.fillStyle = active
+        ? 'rgba(14, 165, 233, 0.42)'
+        : hovered
+          ? 'rgba(51, 65, 85, 0.92)'
+          : 'rgba(30, 41, 59, 0.88)';
+      ctx.strokeStyle = active ? '#38bdf8' : hovered ? '#cbd5e1' : 'rgba(148, 179, 214, 0.25)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = active ? '#e0f2fe' : btn.id === 'BIGMAP' ? '#38bdf8' : '#f1f5f9';
+      ctx.font = '700 11px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, btn.x + btn.w * 0.5, btn.y + btn.h * 0.5 + 0.5);
+    }
+
+    ctx.restore();
+
+    // Map border
+    ctx.strokeStyle = 'rgba(148, 179, 214, 0.24)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(mapRect.x, mapRect.y, mapRect.w, mapRect.h, 12);
+    ctx.stroke();
+
+    texture.needsUpdate = true;
+  }
+
+  function handlePointer(uv, nav, onOpenBigMap, isClick) {
+    if (!uv) {
+      hoverButtonId = null;
+      return false;
+    }
+    const sx = uv.x * TW;
+    const sy = (1 - uv.y) * TH;
+
+    for (const btn of buttons) {
+      if (sx >= btn.x && sx <= btn.x + btn.w && sy >= btn.y && sy <= btn.y + btn.h) {
+        hoverButtonId = btn.id;
+        if (!isClick) return true;
+        if (btn.id === 'KSKY' || btn.id === 'KVTX' || btn.id === 'KCRN') {
+          nav.handleMapSelection({ kind: 'airport', airport: { id: btn.id } });
+        } else if (btn.id === 'MODE') {
+          nav.toggleRouteMode();
+        } else if (btn.id === 'CLR') {
+          nav.clearRoute();
+        } else if (btn.id === 'FOLLOW') {
+          followPlane = !followPlane;
+        } else if (btn.id === 'ZIN') {
+          zoomIdx = Math.min(zoomLevels.length - 1, zoomIdx + 1);
+        } else if (btn.id === 'ZOUT') {
+          zoomIdx = Math.max(0, zoomIdx - 1);
+        } else if (btn.id === 'BIGMAP') {
+          onOpenBigMap?.();
+        }
+        return true;
+      }
+    }
+    hoverButtonId = null;
+
+    if (
+      isClick &&
+      lastProjector &&
+      sx >= mapRect.x &&
+      sx <= mapRect.x + mapRect.w &&
+      sy >= mapRect.y &&
+      sy <= mapRect.y + mapRect.h - 40
+    ) {
+      const target = hitTestMapTarget(sx, sy, lastProjector, 26);
+      nav.handleMapSelection(target);
+      return true;
+    }
+    return false;
+  }
+
+  return {
+    texture,
+    render,
+    handleClick: (uv, nav, onOpenBigMap) => handlePointer(uv, nav, onOpenBigMap, true),
+    handleHover: (uv) => handlePointer(uv, null, null, false),
+  };
+}
+
+/**
  * Transparent green fighter-jet glass HUD combiner display (sits atop the glare shield).
  */
 export function createJetHudDisplay() {
@@ -322,10 +931,9 @@ export function createJetHudDisplay() {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
 
-  function render(state) {
+  function render(state, navTelemetry) {
     ctx.clearRect(0, 0, HW, HH);
 
-    // Smoked emerald HUD glass tint & border for high daylight contrast
     ctx.shadowColor = 'transparent';
     ctx.shadowBlur = 0;
     ctx.fillStyle = 'rgba(6, 36, 26, 0.42)';
@@ -341,7 +949,6 @@ export function createJetHudDisplay() {
     ctx.strokeStyle = hudGreen;
     ctx.fillStyle = hudGreen;
 
-    // Top Heading Box
     ctx.lineWidth = 1.8;
     ctx.strokeRect(HCX - 38, 12, 76, 26);
     ctx.font = '700 15px Consolas, monospace';
@@ -350,7 +957,6 @@ export function createJetHudDisplay() {
     ctx.fillStyle = hudBright;
     ctx.fillText(`${String(state.headingDeg).padStart(3, '0')}°`, HCX, 25);
 
-    // Clipped center pitch ladder (±80°)
     ctx.save();
     ctx.beginPath();
     ctx.rect(74, 46, HW - 148, HH - 90);
@@ -364,7 +970,6 @@ export function createJetHudDisplay() {
     const pitchShift = Math.max(-maxShift, Math.min(maxShift, state.pitchDeg * HUD_PX_PER_DEG));
     ctx.translate(0, pitchShift);
 
-    // Horizon line (gapped in center for boresight)
     ctx.strokeStyle = hudGreen;
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -406,7 +1011,6 @@ export function createJetHudDisplay() {
     ctx.setLineDash([]);
     ctx.restore();
 
-    // Fixed boresight W symbol
     ctx.strokeStyle = hudBright;
     ctx.lineWidth = 2.2;
     ctx.beginPath();
@@ -419,7 +1023,6 @@ export function createJetHudDisplay() {
     ctx.lineTo(HCX + 18, HCY);
     ctx.stroke();
 
-    // Flight-path / velocity vector marker (shifts by AoA & sideslip)
     const fpmX = Math.max(-70, Math.min(70, (state.sideslipDeg || 0) * HUD_PX_PER_DEG));
     const fpmY = Math.max(-70, Math.min(70, (state.aoaDeg || 0) * HUD_PX_PER_DEG));
     ctx.strokeStyle = hudGreen;
@@ -436,7 +1039,6 @@ export function createJetHudDisplay() {
 
     ctx.restore();
 
-    // Left Airspeed Box (KTS)
     ctx.strokeStyle = hudGreen;
     ctx.lineWidth = 1.8;
     ctx.strokeRect(10, HCY - 22, 62, 38);
@@ -448,7 +1050,6 @@ export function createJetHudDisplay() {
     ctx.font = '700 9px Consolas, monospace';
     ctx.fillText('KTS', 41, HCY + 10);
 
-    // Right Altitude & V/S Box
     ctx.strokeRect(HW - 74, HCY - 22, 64, 38);
     ctx.fillStyle = hudBright;
     ctx.font = '700 17px Consolas, monospace';
@@ -462,14 +1063,24 @@ export function createJetHudDisplay() {
     ctx.font = '700 11px Consolas, monospace';
     ctx.fillText(`${vsSign}${state.verticalSpeedFpm}`, HW - 12, HCY + 32);
 
-    // Left G-load & Thrust, Right Gear/Flaps
     ctx.textAlign = 'left';
     ctx.font = '700 11px Consolas, monospace';
     const gTxt = typeof state.gLoad === 'number' ? state.gLoad.toFixed(1) : '1.0';
     ctx.fillText(`${gTxt}G`, 12, 26);
     ctx.fillText(`THR ${Math.round(state.throttle * 100)}%`, 12, HH - 18);
 
+    if (navTelemetry?.hasRoute) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = hudBright;
+      ctx.fillText(
+        `NAV ${navTelemetry.activeWaypoint.label} ${navTelemetry.legDistanceNm.toFixed(1)}NM`,
+        HCX,
+        HH - 18
+      );
+    }
+
     ctx.textAlign = 'right';
+    ctx.fillStyle = hudGreen;
     ctx.fillText(`FLP ${state.targetFlapAngle}°`, HW - 12, 26);
     ctx.fillText(state.gearDown ? 'GEAR DN' : 'GEAR UP', HW - 12, HH - 18);
 

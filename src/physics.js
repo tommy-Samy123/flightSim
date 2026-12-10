@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AIRCRAFT_SPECS } from './aircraftSpecs.js';
 import { getTerrainHeight, isOnPavedSurface, RUNWAY } from './world.js';
+import { PHYSICS_MAX_RANGE } from './worldData.js';
 
 const MPS_TO_KNOTS = 1.94384;
 const METERS_TO_FEET = 3.28084;
@@ -861,7 +862,7 @@ export function createFlightPhysics(initialType = 'cessna') {
       }
 
       // Gentle airspace boundary: wrap across outer perimeter without killing high-speed flight
-      const maxRange = 7200;
+      const maxRange = PHYSICS_MAX_RANGE;
       const centerZ = RUNWAY.centerZ;
       if (position.x > maxRange) {
         position.x -= maxRange * 2;

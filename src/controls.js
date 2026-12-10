@@ -5,6 +5,8 @@ export function createControls({
   onToggleGear,
   onCycleCamera,
   onResetWideCamera,
+  onToggleMap,
+  isMapOpen,
   onReset,
   onToggleHelp,
   onPointerLockChange,
@@ -38,6 +40,7 @@ export function createControls({
   }
 
   function handleMouseMove(e) {
+    if (isMapOpen?.()) return;
     const pitchSign = invertPitch ? -1 : 1;
 
     if (pointerLocked) {
@@ -73,6 +76,15 @@ export function createControls({
     keys.add(code);
 
     if (e.repeat) return;
+
+    if (code === 'KeyM') {
+      onToggleMap?.();
+      return;
+    }
+
+    if (isMapOpen?.()) {
+      return;
+    }
 
     switch (code) {
       case 'KeyI':

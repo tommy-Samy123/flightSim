@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import { createCockpitPfdDisplay, createJetHudDisplay } from './pfdCanvas.js';
+import {
+  createCockpitMfdDisplay,
+  createCockpitPfdDisplay,
+  createJetHudDisplay,
+  createTeslaCockpitDisplay,
+} from './pfdCanvas.js';
 
 export const AIRCRAFT_GEAR_HEIGHT = 1.28; // Default trainer gear height
 
@@ -385,9 +390,12 @@ export function createAircraft(type = 'cessna') {
   const root = new THREE.Group();
   const mats = createMaterials(type);
 
-  const pfdDisplay = createCockpitPfdDisplay();
-  const screenPfdMat = new THREE.MeshBasicMaterial({ map: pfdDisplay.texture });
-  const screenMfdMat = new THREE.MeshBasicMaterial({ color: 0x0c4a6e });
+  const pfdDisplay = isRoadster ? null : createCockpitPfdDisplay();
+  const mfdDisplay = isRoadster ? null : createCockpitMfdDisplay();
+  const teslaDisplay = isRoadster ? createTeslaCockpitDisplay() : null;
+  const screenPfdMat = pfdDisplay ? new THREE.MeshBasicMaterial({ map: pfdDisplay.texture }) : null;
+  const screenMfdMat = mfdDisplay ? new THREE.MeshBasicMaterial({ map: mfdDisplay.texture }) : null;
+  const screenTeslaMat = teslaDisplay ? new THREE.MeshBasicMaterial({ map: teslaDisplay.texture }) : null;
 
   function makeWheelAssembly(radius, width = 0.18) {
     const wheelGroup = new THREE.Group();
@@ -505,30 +513,39 @@ export function createAircraft(type = 'cessna') {
     targaArch.castShadow = true;
     root.add(targaArch);
 
-    // Minimalist Roadster Cockpit + Center Touchscreen (Live PFD) + Yoke Steering Wheel
-    const dash = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.28, 0.42), mats.dashMat);
-    dash.position.set(0, 0.1, -0.78);
+    // Minimalist Roadster Cockpit + Floating Widescreen Tesla Touchscreen + Yoke Steering Wheel
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.2, 0.3), mats.dashMat);
+    dash.position.set(0, 0.08, -0.86);
     root.add(dash);
 
-    const screenBezel = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.24, 0.03), mats.interiorTrim);
-    screenBezel.position.set(0, 0.23, -0.62);
-    screenBezel.rotation.x = -0.22;
-    root.add(screenBezel);
+    const mountArm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.14), mats.darkMetal);
+    mountArm.position.set(-0.04, 0.2, -0.68);
+    mountArm.rotation.x = -0.35;
+    root.add(mountArm);
 
-    const centerScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.2), screenPfdMat);
-    centerScreen.position.set(0, 0.23, -0.602);
-    centerScreen.rotation.x = -0.22;
-    root.add(centerScreen);
+    const screenGroup = new THREE.Group();
+    screenGroup.position.set(-0.04, 0.275, -0.61);
+    screenGroup.rotation.order = 'YXZ';
+    screenGroup.rotation.y = -0.18;
+    screenGroup.rotation.x = -0.14;
+    root.add(screenGroup);
 
-    // Driver steering yoke on left side (x = -0.4)
+    const screenBezel = new THREE.Mesh(new THREE.BoxGeometry(0.41, 0.238, 0.022), mats.interiorTrim);
+    screenGroup.add(screenBezel);
+
+    const centerScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.388, 0.216), screenTeslaMat);
+    centerScreen.position.z = 0.012;
+    screenGroup.add(centerScreen);
+
+    // Driver steering yoke on left side (x = -0.42, clear of center touchscreen)
     const steerGroup = new THREE.Group();
-    steerGroup.position.set(-0.4, 0.21, -0.55);
+    steerGroup.position.set(-0.42, 0.21, -0.55);
     steerGroup.rotation.x = -0.28;
-    const steerBar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 0.04), mats.interiorTrim);
+    const steerBar = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.046, 0.04), mats.interiorTrim);
     steerGroup.add(steerBar);
     for (const s of [-1, 1]) {
-      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.14, 0.045), mats.interiorTrim);
-      grip.position.set(s * 0.14, 0.04, 0);
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.13, 0.042), mats.interiorTrim);
+      grip.position.set(s * 0.115, 0.04, 0);
       steerGroup.add(grip);
     }
     root.add(steerGroup);
@@ -626,6 +643,8 @@ export function createAircraft(type = 'cessna') {
     return {
       mesh: root,
       type,
+      interactiveScreenMesh: centerScreen,
+      interactiveDisplay: teslaDisplay,
       getWingWorldTransform(side, targetPos, targetQuat) {
         root.updateMatrixWorld(true);
         targetPos.copy(root.position);
@@ -636,7 +655,7 @@ export function createAircraft(type = 'cessna') {
         targetPos.copy(root.position);
         targetQuat.copy(root.quaternion);
       },
-      updateVisuals(state, dt, elapsed) {
+      updateVisuals(state, dt, elapsed, navTelemetry) {
         root.visible = !state.crashed;
 
         // Active aero wing angle
@@ -692,7 +711,7 @@ export function createAircraft(type = 'cessna') {
           sp.plume.material.opacity = level * 0.75;
         }
 
-        pfdDisplay.render(state);
+        teslaDisplay.render(state, navTelemetry);
       },
     };
   }
@@ -973,6 +992,8 @@ export function createAircraft(type = 'cessna') {
     return {
       mesh: root,
       type,
+      interactiveScreenMesh: mfdScreen,
+      interactiveDisplay: mfdDisplay,
       getWingWorldTransform(side, targetPos, targetQuat) {
         const grp = side === -1 ? leftWingAsm.wingGroup : rightWingAsm.wingGroup;
         root.updateMatrixWorld(true);
@@ -990,7 +1011,7 @@ export function createAircraft(type = 'cessna') {
         grp.getWorldPosition(targetPos);
         grp.getWorldQuaternion(targetQuat);
       },
-      updateVisuals(state, dt, elapsed) {
+      updateVisuals(state, dt, elapsed, navTelemetry) {
         root.visible = !state.crashed;
         leftWingAsm.wingGroup.visible = !state.leftWingClipped;
         rightWingAsm.wingGroup.visible = !state.rightWingClipped;
@@ -1040,8 +1061,9 @@ export function createAircraft(type = 'cessna') {
         const strobe = Math.sin(elapsed * 7.5) > 0.85 ? 2.4 : 0.15;
         vTailAsm.beaconMat.emissiveIntensity = strobe;
 
-        pfdDisplay.render(state);
-        jetHudDisplay.render(state);
+        pfdDisplay.render(state, navTelemetry);
+        mfdDisplay.render(state, navTelemetry);
+        jetHudDisplay.render(state, navTelemetry);
       },
     };
   }
@@ -1366,6 +1388,8 @@ export function createAircraft(type = 'cessna') {
   return {
     mesh: root,
     type,
+    interactiveScreenMesh: mfdScreen,
+    interactiveDisplay: mfdDisplay,
     getWingWorldTransform(side, targetPos, targetQuat) {
       const grp = side === -1 ? leftWingAsm.wingGroup : rightWingAsm.wingGroup;
       root.updateMatrixWorld(true);
@@ -1383,7 +1407,7 @@ export function createAircraft(type = 'cessna') {
       grp.getWorldPosition(targetPos);
       grp.getWorldQuaternion(targetQuat);
     },
-    updateVisuals(state, dt, elapsed) {
+    updateVisuals(state, dt, elapsed, navTelemetry) {
       root.visible = !state.crashed;
       leftWingAsm.wingGroup.visible = !state.leftWingClipped;
       rightWingAsm.wingGroup.visible = !state.rightWingClipped;
@@ -1434,7 +1458,8 @@ export function createAircraft(type = 'cessna') {
       const strobe = Math.sin(elapsed * 7.5) > 0.85 ? 2.4 : 0.15;
       vTailAsm.beaconMat.emissiveIntensity = strobe;
 
-      pfdDisplay.render(state);
+      pfdDisplay.render(state, navTelemetry);
+      mfdDisplay.render(state, navTelemetry);
     },
   };
 }

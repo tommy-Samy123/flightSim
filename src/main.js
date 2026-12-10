@@ -3,6 +3,8 @@ import { createAircraft } from './aircraft.js';
 import { createControls } from './controls.js';
 import { createEffectsManager } from './effects.js';
 import { createHud } from './hud.js';
+import { createMapModal } from './mapModal.js';
+import { createNavigationManager } from './navigation.js';
 import { createFlightPhysics } from './physics.js';
 import { createWorld } from './world.js';
 
@@ -25,9 +27,9 @@ function init() {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x8bc6ec);
-  scene.fog = new THREE.FogExp2(0x9bd0ef, 0.00016);
+  scene.fog = new THREE.FogExp2(0x9bd0ef, 0.000105);
 
-  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.25, 14000);
+  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.25, 24000);
 
   // Lighting: Sky hemisphere + Sunlight with dynamic shadow frustum tracking the aircraft
   const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x3f5e36, 0.72);
@@ -56,6 +58,11 @@ function init() {
 
   const physics = createFlightPhysics(selectedAircraftType);
   const effects = createEffectsManager(scene);
+  const nav = createNavigationManager();
+
+  const raycaster = new THREE.Raycaster();
+  const pointerNdc = new THREE.Vector2();
+  let screenDownPos = null;
 
   let hangarOpen = true;
   let cameraModeIndex = 0;
@@ -87,7 +94,7 @@ function init() {
   }
 
   function resetCockpitCamera() {
-    cockpitYaw = 0;
+    cockpitYaw = selectedAircraftType === 'roadster' ? 0.09 : 0;
     cockpitPitch = DEFAULT_COCKPIT_PITCH;
   }
 
@@ -109,7 +116,8 @@ function init() {
     physics.reset();
     aircraft.mesh.position.copy(physics.state.position);
     aircraft.mesh.quaternion.copy(physics.state.quaternion);
-    aircraft.updateVisuals(physics.state, 0, 0);
+    const navTelemetry = nav.getTelemetry(physics.state.position, physics.state.airspeedKnots);
+    aircraft.updateVisuals(physics.state, 0, 0, navTelemetry);
     snapCamera();
   }
 
@@ -126,6 +134,9 @@ function init() {
 
   function setHangarOpen(open) {
     hangarOpen = open;
+    if (open) {
+      mapModal.close();
+    }
     hud.setHangarOpen(open);
     if (!open) {
       resetSimulation();
@@ -135,12 +146,21 @@ function init() {
       physics.reset();
       aircraft.mesh.position.copy(physics.state.position);
       aircraft.mesh.quaternion.copy(physics.state.quaternion);
-      aircraft.updateVisuals(physics.state, 0, 0);
+      const navTelemetry = nav.getTelemetry(physics.state.position, physics.state.airspeedKnots);
+      aircraft.updateVisuals(physics.state, 0, 0, navTelemetry);
     }
   }
 
+  const mapModal = createMapModal({
+    nav,
+    onOpenChange: (open) => {
+      hud.setMapOpen(open);
+    },
+  });
+
   const hud = createHud({
     onHangarClick: () => setHangarOpen(!hangarOpen),
+    onMapClick: () => !hangarOpen && mapModal.toggle(),
     onSelectAircraft: selectAircraft,
     onLaunchHangar: () => setHangarOpen(false),
     onCameraClick: cycleCamera,
@@ -160,9 +180,58 @@ function init() {
     onToggleGear: () => !hangarOpen && physics.toggleGear(),
     onCycleCamera: () => !hangarOpen && cycleCamera(),
     onResetWideCamera: () => !hangarOpen && resetActiveCameraView(),
+    onToggleMap: () => !hangarOpen && mapModal.toggle(),
+    isMapOpen: () => mapModal.isOpen(),
     onReset: () => !hangarOpen && resetSimulation(),
     onToggleHelp: () => hud.toggleHelp(),
     onPointerLockChange: (locked) => hud.setMouseModeLabel(locked),
+  });
+
+  function raycastCockpitScreen(clientX, clientY) {
+    if (
+      hangarOpen ||
+      mapModal.isOpen() ||
+      controls.isPointerLocked() ||
+      CAMERA_MODES[cameraModeIndex] !== 'COCKPIT' ||
+      !aircraft.interactiveScreenMesh ||
+      !aircraft.interactiveDisplay
+    ) {
+      return null;
+    }
+    const rect = canvas.getBoundingClientRect();
+    pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointerNdc, camera);
+    const hits = raycaster.intersectObject(aircraft.interactiveScreenMesh, false);
+    return hits.length > 0 ? hits[0] : null;
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    screenDownPos = { x: e.clientX, y: e.clientY };
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    const hit = raycastCockpitScreen(e.clientX, e.clientY);
+    if (hit && aircraft.interactiveDisplay) {
+      const overInteractive = aircraft.interactiveDisplay.handleHover(hit.uv);
+      canvas.style.cursor = overInteractive ? 'pointer' : 'crosshair';
+    } else {
+      aircraft.interactiveDisplay?.handleHover(null);
+      canvas.style.cursor = 'crosshair';
+    }
+  });
+
+  canvas.addEventListener('pointerup', (e) => {
+    if (e.button !== 0 || !screenDownPos) return;
+    const moved = Math.hypot(e.clientX - screenDownPos.x, e.clientY - screenDownPos.y);
+    screenDownPos = null;
+    if (moved > 8) return;
+
+    const hit = raycastCockpitScreen(e.clientX, e.clientY);
+    if (hit && aircraft.interactiveDisplay) {
+      aircraft.interactiveDisplay.handleClick(hit.uv, nav, () => mapModal.open());
+    }
   });
 
   hud.setCameraLabel(CAMERA_MODES[cameraModeIndex]);
@@ -198,8 +267,8 @@ function init() {
     }
 
     if (mode === 'COCKPIT') {
-      const eyeX = selectedAircraftType === 'roadster' ? -0.4 : 0;
-      const eyeY = selectedAircraftType === 'jet' ? 0.56 : selectedAircraftType === 'roadster' ? 0.52 : 0.5;
+      const eyeX = selectedAircraftType === 'roadster' ? -0.42 : 0;
+      const eyeY = selectedAircraftType === 'jet' ? 0.56 : selectedAircraftType === 'roadster' ? 0.54 : 0.5;
       const eyeZ = selectedAircraftType === 'jet' ? -0.34 : selectedAircraftType === 'roadster' ? -0.05 : -0.26;
       const cosP = Math.cos(cockpitPitch);
       const lookX = eyeX + Math.sin(cockpitYaw) * cosP * 30;
@@ -250,18 +319,20 @@ function init() {
     const input = controls.update(dt);
     if (!hangarOpen) {
       physics.step(dt, input);
+      nav.update(physics.state.position);
     }
 
     const mode = CAMERA_MODES[cameraModeIndex];
-    if (!hangarOpen && mode === 'WIDE') {
+    if (!hangarOpen && !mapModal.isOpen() && mode === 'WIDE') {
       wideYaw += input.camPanX * 1.55 * dt;
       widePitch = Math.max(-0.22, Math.min(1.25, widePitch + input.camPanY * 1.15 * dt));
-    } else if (!hangarOpen && mode === 'COCKPIT') {
+    } else if (!hangarOpen && !mapModal.isOpen() && mode === 'COCKPIT') {
       cockpitYaw = Math.max(-2.25, Math.min(2.25, cockpitYaw + input.camPanX * 1.85 * dt));
       cockpitPitch = Math.max(-0.48, Math.min(0.65, cockpitPitch + input.camPanY * 1.25 * dt));
     }
 
     const { state } = physics;
+    const navTelemetry = nav.getTelemetry(state.position, state.airspeedKnots);
     aircraft.mesh.position.copy(state.position);
     aircraft.mesh.quaternion.copy(state.quaternion);
 
@@ -286,7 +357,7 @@ function init() {
       }
     }
 
-    aircraft.updateVisuals(state, dt, elapsed);
+    aircraft.updateVisuals(state, dt, elapsed, navTelemetry);
     effects.update(dt);
     world.update(dt, elapsed);
 
@@ -325,7 +396,8 @@ function init() {
     }
     camera.lookAt(camLook);
 
-    hud.update(state);
+    hud.update(state, navTelemetry);
+    mapModal.render(state, navTelemetry);
     renderer.render(scene, camera);
   }
 

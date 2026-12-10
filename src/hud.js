@@ -1,4 +1,5 @@
 import { AIRCRAFT_ORDER, AIRCRAFT_SPECS } from './aircraftSpecs.js';
+import { renderNavMap } from './mapRenderer.js';
 
 const PITCH_PX_PER_DEG = 2.6;
 const BANK_ANGLES = [-30, -25, -20, -15, -10, -5, 0, 5, 10, 15, 20, 25, 30];
@@ -116,6 +117,7 @@ function buildHangarCards(container, onSelect) {
 
 export function createHud({
   onHangarClick,
+  onMapClick,
   onSelectAircraft,
   onLaunchHangar,
   onCameraClick,
@@ -126,6 +128,7 @@ export function createHud({
 }) {
   const els = {
     engineLed: document.getElementById('engine-led'),
+    airportTag: document.getElementById('airport-tag'),
     annunciators: document.getElementById('annunciators'),
     annFlightMode: document.getElementById('ann-flight-mode'),
     annStall: document.getElementById('ann-stall'),
@@ -158,6 +161,7 @@ export function createHud({
     bankPointer: document.getElementById('bank-pointer'),
     valAttitude: document.getElementById('val-attitude'),
     btnHangar: document.getElementById('btn-hangar'),
+    btnMap: document.getElementById('btn-map'),
     btnCamera: document.getElementById('btn-camera'),
     btnResetCam: document.getElementById('btn-reset-cam'),
     btnMouseMode: document.getElementById('btn-mouse-mode'),
@@ -166,12 +170,16 @@ export function createHud({
     btnHelp: document.getElementById('btn-help'),
     btnCloseHelp: document.getElementById('btn-close-help'),
     controlsPanel: document.getElementById('controls-panel'),
+    minimapCard: document.getElementById('minimap-card'),
+    minimapCanvas: document.getElementById('minimap-canvas'),
+    minimapFooter: document.getElementById('minimap-footer'),
     hudBottom: document.querySelector('.hud-bottom'),
     hangarOverlay: document.getElementById('hangar-overlay'),
     hangarCards: document.getElementById('hangar-cards'),
     btnHangarFly: document.getElementById('btn-hangar-fly'),
   };
 
+  const minimapCtx = els.minimapCanvas?.getContext('2d') || null;
   let currentLadderMax = 30;
   let currentCameraLabel = 'CHASE';
   let isHangarOpen = true;
@@ -184,6 +192,90 @@ export function createHud({
     const hideBottom = isHangarOpen || currentCameraLabel === 'COCKPIT';
     els.hudBottom?.classList.toggle('hidden', hideBottom);
     els.annunciators?.classList.toggle('hidden', isHangarOpen);
+    const showMinimap = !isHangarOpen && (currentCameraLabel === 'CHASE' || currentCameraLabel === 'WIDE');
+    els.minimapCard?.classList.toggle('hidden', !showMinimap);
+  }
+
+  function renderMinimap(state, navTelemetry) {
+    if (!minimapCtx || els.minimapCard?.classList.contains('hidden')) return;
+
+    const size = els.minimapCanvas.width;
+    const half = size * 0.5;
+    const mpp = 22; // ~2.15 km (~1.16 NM) radius
+    const rotRad = -((state.headingDeg % 360) * Math.PI) / 180;
+
+    renderNavMap(
+      minimapCtx,
+      { x: 0, y: 0, w: size, h: size },
+      state,
+      navTelemetry,
+      {
+        centerWorldX: state.position.x,
+        centerWorldZ: state.position.z,
+        metersPerPixel: mpp,
+        rotationRad: rotRad,
+        showGrid: false,
+        showRunwayDetails: true,
+        compact: true,
+        aircraftSize: 8,
+      }
+    );
+
+    // Subtle range ring & North indicator on bezel
+    minimapCtx.save();
+    minimapCtx.strokeStyle = 'rgba(148, 179, 214, 0.28)';
+    minimapCtx.lineWidth = 1;
+    minimapCtx.beginPath();
+    minimapCtx.arc(half, half, half - 14, 0, Math.PI * 2);
+    minimapCtx.stroke();
+
+    const northAngle = rotRad - Math.PI / 2;
+    const nx = half + Math.cos(northAngle) * (half - 10);
+    const ny = half + Math.sin(northAngle) * (half - 10);
+    minimapCtx.fillStyle = '#0f172a';
+    minimapCtx.beginPath();
+    minimapCtx.arc(nx, ny, 7.5, 0, Math.PI * 2);
+    minimapCtx.fill();
+    minimapCtx.fillStyle = '#ef4444';
+    minimapCtx.font = '700 9px Consolas, monospace';
+    minimapCtx.textAlign = 'center';
+    minimapCtx.textBaseline = 'middle';
+    minimapCtx.fillText('N', nx, ny + 0.5);
+
+    // Destination direction bug on bezel if destination lies outside minimap radius
+    if (navTelemetry?.hasRoute) {
+      const wp = navTelemetry.activeWaypoint;
+      const distMeters = Math.hypot(wp.x - state.position.x, wp.z - state.position.z);
+      if (distMeters > (half - 18) * mpp) {
+        const brgRad = (navTelemetry.bearingDeg * Math.PI) / 180;
+        const bugAngle = brgRad + rotRad - Math.PI / 2;
+        const bx = half + Math.cos(bugAngle) * (half - 9);
+        const by = half + Math.sin(bugAngle) * (half - 9);
+
+        minimapCtx.save();
+        minimapCtx.translate(bx, by);
+        minimapCtx.rotate(bugAngle + Math.PI / 2);
+        minimapCtx.fillStyle = '#38bdf8';
+        minimapCtx.beginPath();
+        minimapCtx.moveTo(0, -6);
+        minimapCtx.lineTo(-4.5, 4);
+        minimapCtx.lineTo(4.5, 4);
+        minimapCtx.closePath();
+        minimapCtx.fill();
+        minimapCtx.restore();
+      }
+    }
+    minimapCtx.restore();
+
+    if (els.minimapFooter) {
+      if (navTelemetry?.hasRoute) {
+        const wp = navTelemetry.activeWaypoint;
+        const rwyTxt = navTelemetry.recommendedRunway ? ` R${navTelemetry.recommendedRunway}` : '';
+        els.minimapFooter.textContent = `→ ${wp.label} ${navTelemetry.legDistanceNm.toFixed(1)}NM · ${String(navTelemetry.bearingDeg).padStart(3, '0')}°${rwyTxt}`;
+      } else {
+        els.minimapFooter.textContent = 'NO ROUTE · CLICK FOR [M] MAP';
+      }
+    }
   }
 
   function toggleHelp() {
@@ -192,6 +284,8 @@ export function createHud({
   }
 
   els.btnHangar.addEventListener('click', () => onHangarClick?.());
+  els.btnMap?.addEventListener('click', () => onMapClick?.());
+  els.minimapCard?.addEventListener('click', () => onMapClick?.());
   els.btnHangarFly.addEventListener('click', () => onLaunchHangar?.());
   els.btnCamera.addEventListener('click', () => onCameraClick?.());
   els.btnResetCam.addEventListener('click', () => onResetCamClick?.());
@@ -233,7 +327,10 @@ export function createHud({
       els.btnInvertY.textContent = inverted ? 'PITCH: INV' : 'PITCH: NORM';
       els.btnInvertY.classList.toggle('active', inverted);
     },
-    update(state) {
+    setMapOpen(open) {
+      els.btnMap?.classList.toggle('active', open);
+    },
+    update(state, navTelemetry) {
       if (isHangarOpen) return;
 
       const targetMax = state.maxHudPitchDeg || 30;
@@ -250,7 +347,21 @@ export function createHud({
 
       const hdgStr = String(state.headingDeg).padStart(3, '0');
       els.valHdg.textContent = `${hdgStr}°`;
-      els.valRwyDist.textContent = `RWY ${state.runwayDistanceNm.toFixed(1)} NM`;
+      if (navTelemetry?.hasRoute) {
+        els.valRwyDist.textContent = `${navTelemetry.activeWaypoint.label} ${navTelemetry.legDistanceNm.toFixed(1)} NM`;
+        if (els.airportTag) {
+          els.airportTag.textContent = `NAV → ${navTelemetry.activeWaypoint.label} · ${navTelemetry.legDistanceNm.toFixed(1)} NM`;
+        }
+      } else {
+        const nearAp = navTelemetry?.nearestAirport;
+        const nearNm = navTelemetry ? navTelemetry.nearestDistanceNm : state.runwayDistanceNm;
+        els.valRwyDist.textContent = `${nearAp ? nearAp.id : 'RWY'} ${nearNm.toFixed(1)} NM`;
+        if (els.airportTag && nearAp) {
+          els.airportTag.textContent = `${nearAp.id} · RWY ${nearAp.runways[0]}/${nearAp.runways[1]}`;
+        }
+      }
+
+      renderMinimap(state, navTelemetry);
 
       const thrPct = Math.round(state.throttle * 100);
       els.valThrottle.textContent = `${thrPct}%`;

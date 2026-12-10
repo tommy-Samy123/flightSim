@@ -24,7 +24,7 @@
     <div class="brand-badge">
       <span class="dot-live" id="engine-led"></span>
       <span class="brand-title">SKYBOUND SIM</span>
-      <span class="airport-tag">KSKY · RWY 36</span>
+      <span class="airport-tag" id="airport-tag">KSKY · RWY 36</span>
     </div>
 
     <div class="annunciators" id="annunciators">
@@ -40,6 +40,7 @@
 
     <div class="toolbar-actions">
       <button type="button" class="hud-btn" id="btn-hangar" title="Open Hangar">HANGAR</button>
+      <button type="button" class="hud-btn" id="btn-map" title="Open Route Map (M)">MAP [M]</button>
       <button type="button" class="hud-btn" id="btn-camera" title="Cycle Camera (C)">CAM: CHASE</button>
       <button type="button" class="hud-btn hidden" id="btn-reset-cam" title="Reset Camera View (Space)">RESET CAM</button>
       <button type="button" class="hud-btn" id="btn-mouse-mode" title="Toggle Mouse Lock (L)">MOUSE: FREE</button>
@@ -48,6 +49,57 @@
       <button type="button" class="hud-btn" id="btn-help" title="Toggle Controls (H)">?</button>
     </div>
   </header>
+
+  <!-- Chase / Wide Camera Mini-Map -->
+  <section class="minimap-card hidden" id="minimap-card" aria-label="Local Navigation Mini-Map" title="Click to open full Route Map (M)">
+    <div class="minimap-header">
+      <span class="minimap-title">RADAR · HDG UP</span>
+      <span class="minimap-range">1.2 NM</span>
+    </div>
+    <canvas id="minimap-canvas" width="196" height="196"></canvas>
+    <div class="minimap-footer" id="minimap-footer">NO ROUTE · [M] MAP</div>
+  </section>
+
+  <!-- Large Interactive Route & Sectional Map Modal (M) -->
+  <dialog class="map-dialog" id="map-dialog" aria-labelledby="map-dialog-title">
+    <div class="map-modal-shell">
+      <header class="map-modal-header">
+        <div>
+          <div class="hangar-eyebrow">NAVIGATION · SECTIONAL CHART</div>
+          <h2 class="map-modal-title" id="map-dialog-title">ROUTE &amp; AIRPORT PLANNER</h2>
+        </div>
+        <div class="map-modal-actions">
+          <button type="button" class="hud-btn" id="btn-map-mode">MODE: DIRECT</button>
+          <button type="button" class="hud-btn" id="btn-map-reverse">REVERSE</button>
+          <button type="button" class="hud-btn" id="btn-map-clear">CLEAR</button>
+          <button type="button" class="hud-btn" id="btn-map-reset-view">FIT WORLD</button>
+          <button type="button" class="hud-btn map-close-btn" id="btn-map-close">CLOSE [M]</button>
+        </div>
+      </header>
+
+      <div class="map-modal-body">
+        <div class="map-canvas-wrap">
+          <canvas id="big-map-canvas"></canvas>
+          <div class="map-cursor-readout" id="map-cursor-readout">
+            Click an airport or terrain to set destination · Drag to pan · Scroll to zoom
+          </div>
+        </div>
+
+        <aside class="map-sidebar">
+          <div class="map-side-section">
+            <div class="map-side-heading">ACTIVE ROUTE</div>
+            <div class="map-route-summary" id="map-route-summary">No route set</div>
+            <ul class="map-route-list" id="map-route-list"></ul>
+          </div>
+
+          <div class="map-side-section">
+            <div class="map-side-heading">AIRPORTS &amp; RUNWAYS</div>
+            <div class="map-airport-list" id="map-airport-list"></div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </dialog>
 
   <!-- Bottom MSFS-style Glass Cockpit Strip -->
   <footer class="hud-bottom">
@@ -166,10 +218,11 @@
       <li><kbd>G</kbd> <span>Toggle Landing Gear</span></li>
       <li><kbd>B</kbd> <span>Hold Wheel Brakes</span></li>
       <li><kbd>C</kbd> <span>Cycle Camera View</span></li>
+      <li><kbd>M</kbd> <span>Open Route Map</span></li>
       <li><kbd>Arrows</kbd> <span>Look / Orbit Camera</span></li>
       <li><kbd>Space</kbd> <span>Reset Camera Look</span></li>
       <li><kbd>L</kbd> <span>Toggle Mouse Lock</span></li>
-      <li><kbd>R</kbd> <span>Reset to Runway 36</span></li>
+      <li><kbd>R</kbd> <span>Reset to KSKY Runway 36</span></li>
     </ul>
     <p class="controls-tip">
       Takeoff tip: Press <strong>I</strong> to start engine, set flaps <strong>F</strong> to 15°, hold <strong>W</strong> to 100% throttle, and gently pull back mouse past 50 KTS.
