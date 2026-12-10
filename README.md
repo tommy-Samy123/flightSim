@@ -1,6 +1,6 @@
 # SkyBound — Web Flight Simulator
 
-An MSFS-inspired, low-poly 3D web flight simulator built with Three.js and vanilla ES Modules (zero build step required).
+An MSFS-inspired, low-poly 3D web flight simulator built with Three.js and vanilla ES Modules (zero build step required), featuring multiple aircraft, three airports with distinct cities, interactive cockpit & sectional maps, and LAN multiplayer.
 
 ## Screenshots
 
@@ -12,34 +12,53 @@ An MSFS-inspired, low-poly 3D web flight simulator built with Three.js and vanil
 |---|---|
 | ![Cockpit View](screenshots/cockpit.png) | ![Wide Exterior View](screenshots/wide-flight.png) |
 
-## Features (Phase 1 Foundation)
-- **Aircraft**: Low-poly general aviation plane with spinning propeller/blur disc, animated ailerons, elevator, rudder, 3-stage flaps (`0° / 15° / 35°`), retractable landing gear, and navigation/strobe lights.
-- **Airport & Runway (`KSKY · RWY 36`)**: Asphalt runway with threshold markings, centerline dashes, runway edge lights, PAPI lights, taxiway, apron, ATC tower with rotating radar, hangars, terminal, and animated windsock.
-- **Polygon Terrain & Scenery**: Procedural low-poly hills, mountain ring, coastal bay, instanced forests, polygon city clusters, and drifting clouds.
-- **HUD & Telemetry**: IAS (knots), Altitude (ft), Vertical Speed (FPM), Heading & runway distance, virtual yoke reticle + artificial horizon, engine/flaps/gear/throttle indicators.
+## Features
+- **4 Playable Aircraft** (selectable in the Hangar):
+  - **SkyTrainer 172** (`PROP · LAND`): Balanced high-wing general aviation trainer with retractable tricycle gear and 3-stage flaps (`0° / 15° / 35°`).
+  - **AquaSkimmer Amphibian** (`FLOATS · WATER`): Twin-pontoon seaplane with retractable amphibious wheels and high water-landing tolerance.
+  - **Viper-X Interceptor** (`JET · 1200 KTS`): Twin-tail swept delta fighter with transparent green HUD glass, afterburners, aerobatic 360° loops, and `60°` combat flaps.
+  - **Tesla Roadster** (`EV · VTOL`): Pearl-white & space-grey VTOL supercar with bottom/side air thrusters (`Q` / `E`), SpaceX rear boost, and a Tesla-style split-screen center touchscreen.
+- **3 Airports & Unique Cities Across a Multi-Biome World (`24 km × 24 km`)**:
+  - **KSKY — SkyHarbor Intl** (`RWY 36/18`, `0 FT`): Central coastal valley airport with downtown skyline and coastal lighthouse.
+  - **KVTX — Vertex Mesa Intl** (`RWY 06/24`, `243 FT`): Elevated redstone canyon plateau with **Vertex Metropolis** (glass/copper skyscrapers, twin skybridge towers, and stadium dome).
+  - **KCRN — Crescent Bay Intl** (`RWY 11/29`, `5 FT`): Coastal peninsula airport with **Crescent Bay** (Art-Deco waterfront towers, harbor pier, rotating Ferris wheel, and suspension bridge).
+  - All runways feature 4 exit taxiways with yellow centerlines, parallel taxiways, aprons, PAPI lights, ATC towers, and rotating windsocks.
+- **Navigation, Cockpit Maps & Mini-Map**:
+  - **Cockpit Second-Panel Map**: Interactive MFD navigation map in all aircraft (and right-side Tesla touchscreen map in the Roadster) with clickable airports, zoom, direct/multi-leg route mode, and visible runway orientations.
+  - **Large Sectional Map (`M`)**: Full-world route planner with pan/zoom, runway orientation & designators, airport directory, custom waypoints, and live pilot tracking.
+  - **Chase / Wide Mini-Map**: Heading-up local radar mini-map showing surrounding terrain, runway orientations, and active navigation line.
+- **LAN Multiplayer**:
+  - Built-in zero-dependency Python HTTP + WebSocket server (`server.py`) for flying together on your local network.
+  - Choose your **Callsign** and **Starting Airport** in the Hangar; see other pilots in 3D with floating nameplates and live trackers on all maps.
 
 ## Controls
 | Input | Action |
 |---|---|
 | `Mouse` | Pitch & Roll (virtual yoke) |
 | `W` / `S` | Throttle Up / Down |
+| `Q` / `E` | VTOL Ascend / Descend (Roadster) |
 | `A` / `D` | Rudder Left / Right |
 | `I` | Toggle Engine ON / OFF |
-| `F` | Cycle Flaps (`UP 0°` → `T/O 15°` → `LDG 35°`) |
+| `F` | Cycle Flaps (`0°` / `15°` / `35°` / `60°`) |
 | `G` | Toggle Landing Gear (blocked while on ground) |
 | `B` | Hold Wheel Brakes |
 | `C` | Cycle Camera (`CHASE` / `COCKPIT` / `WIDE`) |
+| `M` | Open Large Sectional Route Map |
 | `Arrow Keys` | Look around in `COCKPIT` / Orbit in `WIDE` |
 | `Space` | Reset `COCKPIT` or `WIDE` Camera View |
 | `L` | Toggle Pointer Lock Mouse Mode |
-| `R` | Reset to Runway 36 |
+| `X` | Toggle Mouse Flight Control (free mouse cursor without steering) |
+| `R` | Reset to Selected Starting Runway |
 | `H` | Toggle Controls Help Panel |
 
-## Running Locally
-Because the app uses ES Modules, serve the folder over HTTP:
+## Running Locally & LAN Multiplayer
+
+Start the built-in Python HTTP + WebSocket server (binds to `0.0.0.0:8125` by default):
 
 ```powershell
-python -m http.server 8000 --bind 127.0.0.1
+python server.py
 ```
 
-Then open `http://127.0.0.1:8000` in your browser.
+- Open `http://127.0.0.1:8125` on your computer.
+- Share the printed **LAN URL** (e.g. `http://192.168.x.x:8125`) with others on your local network to fly together.
+- *(Solo-only fallback)*: You can still serve static files with `python -m http.server 8125 --bind 127.0.0.1` if you don't need LAN multiplayer.
