@@ -501,7 +501,7 @@ export function createFlightPhysics(initialType = 'cessna') {
         if (!state.onGround && !state.onWater) {
           if (up.y > 0.35) {
             const aglFeet = Math.max(0, (position.y - groundY - spec.gearHeight) * METERS_TO_FEET);
-            const flareBlend = Math.min(1, Math.max(0, (aglFeet - 2) / 10));
+            const flareBlend = Math.min(1, Math.max(0, (aglFeet - 2) / 28));
             const targetVUp = -1.1 - 3.1 * flareBlend;
             vtolThrust = Math.max(0, Math.min(weight * 2.0, weight * up.y + (targetVUp - vUp) * 2600));
           } else {
