@@ -97,7 +97,7 @@ function init() {
   }
 
   function resetCockpitCamera() {
-    cockpitYaw = selectedAircraftType === 'roadster' ? 0.09 : 0;
+    cockpitYaw = 0;
     cockpitPitch = DEFAULT_COCKPIT_PITCH;
   }
 
