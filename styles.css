@@ -738,7 +738,7 @@ body {
 
 .hangar-airports {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
   flex: 1;
 }
@@ -1243,7 +1243,8 @@ body {
 }
 
 @media (max-width: 1040px) {
-  .hangar-cards {
+  .hangar-cards,
+  .hangar-airports {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

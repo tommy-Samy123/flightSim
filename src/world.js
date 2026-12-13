@@ -34,17 +34,22 @@ function createRunwayNumberTexture(text) {
   return tex;
 }
 
-function buildTerrainMesh() {
-  const segments = 240;
-  const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, segments, segments);
+const CHUNK_SIZE = 4000;
+const CHUNK_RADIUS = 6; // -6..+6 => 13x13 = 52,000 x 52,000 m
+const LOD_SEGMENTS = [72, 24, 8]; // Exact 3x multiples minimize edge seams
+
+function buildChunkMesh(cx, cz, segments, sharedMat) {
+  const geo = new THREE.PlaneGeometry(CHUNK_SIZE, CHUNK_SIZE, segments, segments);
   geo.rotateX(-Math.PI / 2);
 
+  const worldCx = cx * CHUNK_SIZE;
+  const worldCz = cz * CHUNK_SIZE;
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
 
   for (let i = 0; i < pos.count; i += 1) {
-    const x = pos.getX(i) + WORLD_CENTER_X;
-    const z = pos.getZ(i) + WORLD_CENTER_Z;
+    const x = pos.getX(i) + worldCx;
+    const z = pos.getZ(i) + worldCz;
     pos.setX(i, x);
     pos.setZ(i, z);
 
@@ -60,16 +65,114 @@ function buildTerrainMesh() {
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
 
-  const mat = new THREE.MeshStandardMaterial({
+  const mesh = new THREE.Mesh(geo, sharedMat);
+  mesh.receiveShadow = true;
+  mesh.matrixAutoUpdate = false;
+  mesh.updateMatrix();
+  return mesh;
+}
+
+function chunkHasLand(cx, cz) {
+  const worldCx = cx * CHUNK_SIZE;
+  const worldCz = cz * CHUNK_SIZE;
+  const half = CHUNK_SIZE * 0.5;
+  for (let ix = -2; ix <= 2; ix += 1) {
+    for (let iz = -2; iz <= 2; iz += 1) {
+      const x = worldCx + (ix / 2) * half;
+      const z = worldCz + (iz / 2) * half;
+      if (getTerrainHeight(x, z) > -14.8) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function createTerrainStreamer(scene) {
+  const terrainGroup = new THREE.Group();
+  scene.add(terrainGroup);
+
+  const sharedMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     flatShading: true,
     roughness: 0.92,
     metalness: 0.02,
   });
 
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.receiveShadow = true;
-  return mesh;
+  const chunks = [];
+  for (let cz = -CHUNK_RADIUS; cz <= CHUNK_RADIUS; cz += 1) {
+    for (let cx = -CHUNK_RADIUS; cx <= CHUNK_RADIUS; cx += 1) {
+      if (!chunkHasLand(cx, cz)) continue;
+      chunks.push({
+        cx,
+        cz,
+        worldX: cx * CHUNK_SIZE,
+        worldZ: cz * CHUNK_SIZE,
+        meshes: [null, null, null],
+        activeLod: -1,
+      });
+    }
+  }
+
+  function setChunkLod(chunk, lod) {
+    if (chunk.activeLod === lod && chunk.meshes[lod]) return false;
+    let builtNow = false;
+    if (!chunk.meshes[lod]) {
+      chunk.meshes[lod] = buildChunkMesh(chunk.cx, chunk.cz, LOD_SEGMENTS[lod], sharedMat);
+      chunk.meshes[lod].visible = false;
+      terrainGroup.add(chunk.meshes[lod]);
+      builtNow = true;
+    }
+    if (chunk.activeLod >= 0 && chunk.meshes[chunk.activeLod]) {
+      chunk.meshes[chunk.activeLod].visible = false;
+    }
+    chunk.meshes[lod].visible = true;
+    chunk.activeLod = lod;
+    return builtNow;
+  }
+
+  function getTargetLod(dist) {
+    if (dist <= 10500) return 0;
+    if (dist <= 22500) return 1;
+    return 2;
+  }
+
+  function preloadAround(focusX, focusZ) {
+    for (const chunk of chunks) {
+      const dist = Math.hypot(chunk.worldX - focusX, chunk.worldZ - focusZ);
+      const targetLod = getTargetLod(dist);
+      setChunkLod(chunk, targetLod);
+    }
+  }
+
+  // Initial synchronous build around starting airport + distant horizon LODs
+  preloadAround(0, -350);
+
+  function update(focusX, focusZ) {
+    // Sort closest first so approaching canyons/islands upgrade immediately
+    let buildsThisFrame = 0;
+    const candidates = [];
+    for (const chunk of chunks) {
+      const dist = Math.hypot(chunk.worldX - focusX, chunk.worldZ - focusZ);
+      const targetLod = getTargetLod(dist);
+      if (chunk.activeLod !== targetLod) {
+        candidates.push({ chunk, targetLod, dist });
+      }
+    }
+    if (candidates.length === 0) return;
+    candidates.sort((a, b) => a.dist - b.dist);
+
+    for (const item of candidates) {
+      if (item.chunk.meshes[item.targetLod]) {
+        setChunkLod(item.chunk, item.targetLod);
+      } else if (buildsThisFrame < 2) {
+        setChunkLod(item.chunk, item.targetLod);
+        buildsThisFrame += 1;
+      }
+    }
+  }
+
+  return { preloadAround, update };
 }
 
 function createSharedAirportMaterials() {
@@ -420,6 +523,27 @@ function buildCitiesAndLandmarks(scene) {
       maxHeights: { 'Crescent Downtown': 160, 'Harbor Promenade': 115, 'Emerald Point': 68 },
       counts: { 'Crescent Downtown': 74, 'Harbor Promenade': 56, 'Emerald Point': 38 },
     },
+    azure: {
+      walls: [0xf8fafc, 0xfecdd3, 0x99f6e4, 0xfde68a, 0xe2e8f0].map(
+        (c) =>
+          new THREE.MeshStandardMaterial({
+            color: c,
+            flatShading: true,
+            roughness: 0.55,
+            metalness: 0.14,
+          })
+      ),
+      roofs: [0xe11d48, 0x0d9488, 0x0284c7, 0xf97316].map(
+        (c) => new THREE.MeshStandardMaterial({ color: c, flatShading: true })
+      ),
+      accent: new THREE.MeshStandardMaterial({
+        color: 0xf43f5e,
+        emissive: 0xe11d48,
+        emissiveIntensity: 0.55,
+      }),
+      maxHeights: { 'Azure Bayfront': 135, 'Coral Marina': 86 },
+      counts: { 'Azure Bayfront': 64, 'Coral Marina': 44 },
+    },
   };
 
   const spireMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.5, roughness: 0.3 });
@@ -553,24 +677,68 @@ function buildCitiesAndLandmarks(scene) {
   pierDeck.receiveShadow = true;
   cityGroup.add(pierDeck);
 
-  // Harbor Ferris Wheel on the Pier
-  const wheelGroup = new THREE.Group();
-  wheelGroup.position.set(-4150, WATER_LEVEL + 48, 2680);
-  const wheelRing = new THREE.Mesh(
-    new THREE.TorusGeometry(42, 2.2, 8, 24),
-    themes.crescent.accent
-  );
-  wheelGroup.add(wheelRing);
-  const wheelHub = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 8, 10), spireMat);
-  wheelHub.rotation.x = Math.PI / 2;
-  wheelGroup.add(wheelHub);
-  for (const side of [-1, 1]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(3.2, 52, 3.2), spireMat);
-    leg.position.set(side * 16, -24, 0);
-    leg.rotation.z = side * 0.34;
-    wheelGroup.add(leg);
+  // Harbor Ferris Wheel on the Pier (grounded A-frame legs + rotating wheel & upright gondolas)
+  const ferrisBase = new THREE.Group();
+  ferrisBase.position.set(-4150, WATER_LEVEL + 3.8, 2680);
+
+  const hubHeight = 48;
+  const wheelRadius = 38;
+  const legSpanX = 22;
+  const legLen = Math.hypot(legSpanX, hubHeight);
+  const legAngle = Math.atan2(legSpanX, hubHeight);
+
+  // Stationary A-frame support legs on both sides of the wheel
+  for (const sideZ of [-6, 6]) {
+    for (const sideX of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(2.6, legLen, 2.6), spireMat);
+      leg.position.set(sideX * legSpanX * 0.5, hubHeight * 0.5, sideZ);
+      leg.rotation.z = sideX * legAngle;
+      leg.castShadow = true;
+      ferrisBase.add(leg);
+    }
   }
-  cityGroup.add(wheelGroup);
+  const axle = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 15, 10), spireMat);
+  axle.rotation.x = Math.PI / 2;
+  axle.position.set(0, hubHeight, 0);
+  ferrisBase.add(axle);
+
+  // Rotating rotor (dual rims + spokes + upright hanging gondolas)
+  const wheelRotor = new THREE.Group();
+  wheelRotor.position.set(0, hubHeight, 0);
+  for (const rimZ of [-3.2, 3.2]) {
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(wheelRadius, 1.4, 8, 24), themes.crescent.accent);
+    rim.position.z = rimZ;
+    wheelRotor.add(rim);
+  }
+  const gondolaColors = [0xf43f5e, 0xf59e0b, 0x38bdf8, 0x22c55e];
+  const gondolaMats = gondolaColors.map(
+    (c) => new THREE.MeshStandardMaterial({ color: c, flatShading: true })
+  );
+  const gondolas = [];
+  const spokeCount = 12;
+  for (let i = 0; i < spokeCount; i += 1) {
+    const ang = (i / spokeCount) * Math.PI * 2;
+    const cosA = Math.cos(ang);
+    const sinA = Math.sin(ang);
+
+    for (const rimZ of [-3.2, 3.2]) {
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.9, wheelRadius, 0.9), spireMat);
+      spoke.position.set(cosA * wheelRadius * 0.5, sinA * wheelRadius * 0.5, rimZ);
+      spoke.rotation.z = ang - Math.PI / 2;
+      wheelRotor.add(spoke);
+    }
+
+    const gondola = new THREE.Group();
+    gondola.position.set(cosA * wheelRadius, sinA * wheelRadius, 0);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(5.5, 4.4, 6.2), gondolaMats[i % gondolaMats.length]);
+    cabin.position.y = -3.2;
+    cabin.castShadow = true;
+    gondola.add(cabin);
+    wheelRotor.add(gondola);
+    gondolas.push(gondola);
+  }
+  ferrisBase.add(wheelRotor);
+  cityGroup.add(ferrisBase);
 
   // Coastal Suspension Bridge spanning East-West from Crescent Bay shore (x=-3420) to Offshore Island (x=-2600) at z=2650
   const bridgeGroup = new THREE.Group();
@@ -648,8 +816,32 @@ function buildCitiesAndLandmarks(scene) {
     cityGroup.add(lhBeacon);
   }
 
+  // Azure Port Harbor Pier & Lighthouse on Second Island
+  const azurePier = new THREE.Mesh(new THREE.BoxGeometry(240, 3.2, 26), pierMat);
+  azurePier.position.set(14950, WATER_LEVEL + 2.2, 11750);
+  azurePier.receiveShadow = true;
+  cityGroup.add(azurePier);
+
+  const azLhY = getTerrainHeight(15150, 10750);
+  if (azLhY > WATER_LEVEL) {
+    const azTower = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.5, 6.2, 38, 10),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, flatShading: true })
+    );
+    azTower.position.set(15150, azLhY + 19, 10750);
+    azTower.castShadow = true;
+    cityGroup.add(azTower);
+
+    const azBeacon = new THREE.Mesh(
+      new THREE.CylinderGeometry(4.2, 4.2, 5, 10),
+      themes.azure.accent
+    );
+    azBeacon.position.set(15150, azLhY + 40, 10750);
+    cityGroup.add(azBeacon);
+  }
+
   scene.add(cityGroup);
-  return { wheelGroup };
+  return { wheelRotor, gondolas };
 }
 
 function isNearAnyAirportOrCity(x, z) {
@@ -667,7 +859,7 @@ function isNearAnyAirportOrCity(x, z) {
 }
 
 function buildForests(scene) {
-  const treeCount = 1400;
+  const treeCount = 2400;
   const trunkGeo = new THREE.CylinderGeometry(0.55, 0.9, 5.5, 5);
   trunkGeo.translate(0, 2.75, 0);
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, flatShading: true });
@@ -686,18 +878,24 @@ function buildForests(scene) {
   let placed = 0;
   let seed = 1;
 
-  while (placed < treeCount && seed < 12000) {
+  while (placed < treeCount && seed < 26000) {
     seed += 1;
-    const x = (hash2D(seed, 19.3) - 0.5) * 16500 + WORLD_CENTER_X;
-    const z = (hash2D(41.7, seed) - 0.5) * 16500 + WORLD_CENTER_Z;
+    // Place ~80% across Main Island, ~20% across Second Island
+    const onSecondIsland = seed % 5 === 0;
+    const x = onSecondIsland
+      ? 15500 + (hash2D(seed, 19.3) - 0.5) * 9500
+      : -600 + (hash2D(seed, 19.3) - 0.5) * 24000;
+    const z = onSecondIsland
+      ? 12400 + (hash2D(41.7, seed) - 0.5) * 8500
+      : -1200 + (hash2D(41.7, seed) - 0.5) * 22000;
 
     if (isNearAnyAirportOrCity(x, z)) continue;
 
     // Sparse trees in Redstone desert mesa
-    if (x > 2200 && z < -1800 && hash2D(seed * 7, 3) < 0.78) continue;
+    if (x > 2200 && x < 9500 && z < -1800 && hash2D(seed * 7, 3) < 0.82) continue;
 
     const y = getTerrainHeight(x, z);
-    if (y < 0.6 || y > 118) continue;
+    if (y < 1.2 || y > 130) continue;
 
     const scale = 0.8 + hash2D(seed * 2, seed) * 1.1;
     dummy.position.set(x, y - 0.3, z);
@@ -716,7 +914,7 @@ function buildForests(scene) {
 }
 
 function buildWater(scene) {
-  const waterGeo = new THREE.PlaneGeometry(36000, 36000, 120, 120);
+  const waterGeo = new THREE.PlaneGeometry(80000, 80000, 48, 48);
   waterGeo.rotateX(-Math.PI / 2);
   const waterMat = new THREE.MeshStandardMaterial({
     color: 0x1d6fa5,
@@ -731,6 +929,7 @@ function buildWater(scene) {
   water.position.set(WORLD_CENTER_X, WATER_LEVEL, WORLD_CENTER_Z);
   water.receiveShadow = true;
   scene.add(water);
+  return water;
 }
 
 function buildClouds(scene) {
@@ -742,25 +941,25 @@ function buildClouds(scene) {
   });
 
   const clouds = [];
-  for (let i = 0; i < 64; i += 1) {
+  for (let i = 0; i < 96; i += 1) {
     const cluster = new THREE.Group();
     const puffs = 3 + Math.floor(hash2D(i, 7) * 4);
     for (let p = 0; p < puffs; p += 1) {
-      const radius = 22 + hash2D(i * 11, p) * 32;
+      const radius = 26 + hash2D(i * 11, p) * 38;
       const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(radius, 0), cloudMat);
       puff.position.set(
-        (p - puffs * 0.5) * 28,
-        (hash2D(p, i * 3) - 0.5) * 8,
-        (hash2D(i, p * 5) - 0.5) * 24
+        (p - puffs * 0.5) * 30,
+        (hash2D(p, i * 3) - 0.5) * 9,
+        (hash2D(i, p * 5) - 0.5) * 26
       );
       puff.scale.set(1.4, 0.55, 1.1);
       cluster.add(puff);
     }
 
     cluster.position.set(
-      (hash2D(i * 13, 2) - 0.5) * 14500 + WORLD_CENTER_X,
-      320 + hash2D(5, i * 17) * 240,
-      (hash2D(9, i * 23) - 0.5) * 14500 + WORLD_CENTER_Z
+      (hash2D(i * 13, 2) - 0.5) * 38000 + WORLD_CENTER_X,
+      360 + hash2D(5, i * 17) * 280,
+      (hash2D(9, i * 23) - 0.5) * 36000 + WORLD_CENTER_Z
     );
     cloudGroup.add(cluster);
     clouds.push(cluster);
@@ -771,25 +970,40 @@ function buildClouds(scene) {
 }
 
 export function createWorld(scene) {
-  buildWater(scene);
-  scene.add(buildTerrainMesh());
+  const waterMesh = buildWater(scene);
+  const terrainStreamer = createTerrainStreamer(scene);
   const airportRefs = buildAllAirports(scene);
   const landmarkRefs = buildCitiesAndLandmarks(scene);
   buildForests(scene);
   const clouds = buildClouds(scene);
 
   return {
-    update(dt, elapsed) {
+    preloadAround(x, z) {
+      terrainStreamer.preloadAround(x, z);
+    },
+    update(dt, elapsed, focusPosition) {
+      const fx = focusPosition ? focusPosition.x : 0;
+      const fz = focusPosition ? focusPosition.z : 0;
+
+      // Infinite ocean grid snapped to 2 km increments around the aircraft
+      waterMesh.position.x = Math.round(fx / 2000) * 2000;
+      waterMesh.position.z = Math.round(fz / 2000) * 2000;
+
+      terrainStreamer.update(fx, fz);
+
       for (const ap of airportRefs) {
         ap.radarArm.rotation.y += dt * 1.4;
         ap.windsock.rotation.y = Math.sin(elapsed * 2.4) * 0.14;
       }
-      if (landmarkRefs.wheelGroup) {
-        landmarkRefs.wheelGroup.rotation.z += dt * 0.14;
+      if (landmarkRefs.wheelRotor) {
+        landmarkRefs.wheelRotor.rotation.z += dt * 0.18;
+        for (const gondola of landmarkRefs.gondolas) {
+          gondola.rotation.z = -landmarkRefs.wheelRotor.rotation.z;
+        }
       }
       for (const cloud of clouds) {
-        cloud.position.x += dt * 4.0;
-        if (cloud.position.x > 7600) cloud.position.x = -7600;
+        cloud.position.x += dt * 4.5;
+        if (cloud.position.x > 22000) cloud.position.x = -22000;
       }
     },
   };

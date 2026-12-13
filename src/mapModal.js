@@ -11,6 +11,7 @@ export function createMapModal({ nav, onOpenChange }) {
   const btnMode = document.getElementById('btn-map-mode');
   const btnReverse = document.getElementById('btn-map-reverse');
   const btnClear = document.getElementById('btn-map-clear');
+  const btnCenterPlane = document.getElementById('btn-map-center-plane');
   const btnResetView = document.getElementById('btn-map-reset-view');
   const routeListEl = document.getElementById('map-route-list');
   const routeSummaryEl = document.getElementById('map-route-summary');
@@ -35,12 +36,20 @@ export function createMapModal({ nav, onOpenChange }) {
   let dragMoved = false;
 
   function resetView() {
-    viewCenterX = WORLD_CENTER_X;
-    viewCenterZ = WORLD_CENTER_Z;
+    viewCenterX = WORLD_CENTER_X + 1800;
+    viewCenterZ = WORLD_CENTER_Z + 1200;
     const w = canvas.clientWidth || 720;
     const h = canvas.clientHeight || 520;
     const fitDim = Math.min(w, h);
-    metersPerPixel = Math.max(16, Math.round(16500 / Math.max(320, fitDim)));
+    metersPerPixel = Math.max(24, Math.round(37000 / Math.max(320, fitDim)));
+  }
+
+  function centerOnPlane() {
+    if (lastState?.position) {
+      viewCenterX = lastState.position.x;
+      viewCenterZ = lastState.position.z;
+      metersPerPixel = 18;
+    }
   }
 
   function resizeCanvasIfNeeded() {
@@ -250,6 +259,7 @@ export function createMapModal({ nav, onOpenChange }) {
     nav.clearRoute();
     lastRenderedVersion = -1;
   });
+  btnCenterPlane?.addEventListener('click', centerOnPlane);
   btnResetView.addEventListener('click', resetView);
 
   canvas.addEventListener('pointerdown', (e) => {
@@ -314,7 +324,7 @@ export function createMapModal({ nav, onOpenChange }) {
     (e) => {
       e.preventDefault();
       const factor = e.deltaY > 0 ? 1.14 : 0.88;
-      metersPerPixel = Math.max(5, Math.min(60, metersPerPixel * factor));
+      metersPerPixel = Math.max(5, Math.min(120, metersPerPixel * factor));
     },
     { passive: false }
   );

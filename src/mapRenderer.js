@@ -12,7 +12,7 @@ import {
 } from './worldData.js';
 
 let cachedTerrainCanvas = null;
-const TERRAIN_TEX_RES = 512;
+const TERRAIN_TEX_RES = 768;
 
 export function getTerrainMapCanvas() {
   if (cachedTerrainCanvas) return cachedTerrainCanvas;
@@ -72,7 +72,9 @@ export function getTerrainMapCanvas() {
         ? 'rgba(245, 158, 11, 0.28)'
         : d.theme === 'crescent'
           ? 'rgba(45, 212, 191, 0.25)'
-          : 'rgba(203, 213, 225, 0.26)';
+          : d.theme === 'azure'
+            ? 'rgba(244, 63, 94, 0.26)'
+            : 'rgba(203, 213, 225, 0.26)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
     ctx.lineWidth = 1;
@@ -504,7 +506,7 @@ export function renderNavMap(ctx, rect, state, navTelemetry, options = {}) {
 
   drawTerrainLayer(ctx, rect, projector, centerWorldX, centerWorldZ);
   if (showGrid) {
-    drawGrid(ctx, rect, projector, metersPerPixel < 20 ? 1000 : 2500);
+    drawGrid(ctx, rect, projector, metersPerPixel < 25 ? 2000 : 5000);
   }
 
   ctx.save();

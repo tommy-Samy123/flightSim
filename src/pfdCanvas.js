@@ -302,23 +302,24 @@ export function createCockpitMfdDisplay() {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
 
-  const zoomLevels = [54, 30, 16]; // meters per pixel
-  let zoomIdx = 0;
-  let followPlane = false;
+  const zoomLevels = [85, 36, 16]; // meters per pixel
+  let zoomIdx = 1;
+  let followPlane = true;
   let lastProjector = null;
   let hoverButtonId = null;
 
   const mapRect = { x: 0, y: 34, w: W, h: H - 72 };
   const buttons = [
-    { id: 'KSKY', label: 'KSKY', x: 8, y: H - 32, w: 54, h: 26 },
-    { id: 'KVTX', label: 'KVTX', x: 68, y: H - 32, w: 54, h: 26 },
-    { id: 'KCRN', label: 'KCRN', x: 128, y: H - 32, w: 54, h: 26 },
-    { id: 'MODE', label: 'DIR', x: 194, y: H - 32, w: 56, h: 26 },
-    { id: 'CLR', label: 'CLR', x: 256, y: H - 32, w: 46, h: 26 },
-    { id: 'FOLLOW', label: 'CTR', x: 314, y: H - 32, w: 48, h: 26 },
-    { id: 'ZOUT', label: '-', x: 368, y: H - 32, w: 32, h: 26 },
-    { id: 'ZIN', label: '+', x: 404, y: H - 32, w: 32, h: 26 },
-    { id: 'BIGMAP', label: 'MAP[M]', x: 442, y: H - 32, w: 62, h: 26 },
+    { id: 'KSKY', label: 'KSKY', x: 6, y: H - 32, w: 46, h: 26 },
+    { id: 'KVTX', label: 'KVTX', x: 56, y: H - 32, w: 46, h: 26 },
+    { id: 'KCRN', label: 'KCRN', x: 106, y: H - 32, w: 46, h: 26 },
+    { id: 'KAZR', label: 'KAZR', x: 156, y: H - 32, w: 46, h: 26 },
+    { id: 'MODE', label: 'DIR', x: 208, y: H - 32, w: 48, h: 26 },
+    { id: 'CLR', label: 'CLR', x: 260, y: H - 32, w: 40, h: 26 },
+    { id: 'FOLLOW', label: 'PLN', x: 306, y: H - 32, w: 42, h: 26 },
+    { id: 'ZOUT', label: '-', x: 354, y: H - 32, w: 30, h: 26 },
+    { id: 'ZIN', label: '+', x: 388, y: H - 32, w: 30, h: 26 },
+    { id: 'BIGMAP', label: 'MAP[M]', x: 424, y: H - 32, w: 80, h: 26 },
   ];
 
   function drawSoftkeys(navTelemetry) {
@@ -341,6 +342,7 @@ export function createCockpitMfdDisplay() {
         label = isMulti ? 'LEG+' : 'DIR';
         active = isMulti;
       } else if (btn.id === 'FOLLOW') {
+        label = followPlane ? 'PLN' : 'WLD';
         active = followPlane;
       } else if (btn.id === activeId) {
         active = true;
@@ -376,8 +378,8 @@ export function createCockpitMfdDisplay() {
     ctx.fillRect(0, 0, W, H);
 
     const mpp = zoomLevels[zoomIdx];
-    const centerX = followPlane || zoomIdx > 0 ? state.position.x : WORLD_CENTER_X;
-    const centerZ = followPlane || zoomIdx > 0 ? state.position.z : WORLD_CENTER_Z;
+    const centerX = followPlane ? state.position.x : WORLD_CENTER_X;
+    const centerZ = followPlane ? state.position.z : WORLD_CENTER_Z;
 
     lastProjector = renderNavMap(ctx, mapRect, state, navTelemetry, {
       centerWorldX: centerX,
@@ -385,7 +387,7 @@ export function createCockpitMfdDisplay() {
       metersPerPixel: mpp,
       rotationRad: 0,
       showGrid: true,
-      showRunwayDetails: zoomIdx > 0,
+      showRunwayDetails: true,
       compact: true,
       aircraftSize: 9,
       remotePlanes,
@@ -447,7 +449,7 @@ export function createCockpitMfdDisplay() {
       if (sx >= btn.x && sx <= btn.x + btn.w && sy >= btn.y && sy <= btn.y + btn.h) {
         hoverButtonId = btn.id;
         if (!isClick) return true;
-        if (btn.id === 'KSKY' || btn.id === 'KVTX' || btn.id === 'KCRN') {
+        if (btn.id === 'KSKY' || btn.id === 'KVTX' || btn.id === 'KCRN' || btn.id === 'KAZR') {
           nav.handleMapSelection({ kind: 'airport', airport: { id: btn.id } });
         } else if (btn.id === 'MODE') {
           nav.toggleRouteMode();
@@ -508,9 +510,9 @@ export function createTeslaCockpitDisplay() {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
 
-  const zoomLevels = [50, 28, 15];
-  let zoomIdx = 0;
-  let followPlane = false;
+  const zoomLevels = [85, 36, 16];
+  let zoomIdx = 1;
+  let followPlane = true;
   let lastProjector = null;
   let hoverButtonId = null;
 
@@ -520,15 +522,16 @@ export function createTeslaCockpitDisplay() {
   // Floating dock pills at bottom of Tesla Map
   const dockY = mapRect.y + mapRect.h - 36;
   const buttons = [
-    { id: 'KSKY', label: 'KSKY', x: mapRect.x + 10, y: dockY, w: 54, h: 28 },
-    { id: 'KVTX', label: 'KVTX', x: mapRect.x + 70, y: dockY, w: 54, h: 28 },
-    { id: 'KCRN', label: 'KCRN', x: mapRect.x + 130, y: dockY, w: 54, h: 28 },
-    { id: 'MODE', label: 'DIR', x: mapRect.x + 194, y: dockY, w: 52, h: 28 },
-    { id: 'CLR', label: 'CLR', x: mapRect.x + 252, y: dockY, w: 46, h: 28 },
-    { id: 'FOLLOW', label: 'CTR', x: mapRect.x + 304, y: dockY, w: 44, h: 28 },
-    { id: 'ZOUT', label: '-', x: mapRect.x + 354, y: dockY, w: 28, h: 28 },
-    { id: 'ZIN', label: '+', x: mapRect.x + 386, y: dockY, w: 28, h: 28 },
-    { id: 'BIGMAP', label: 'MAP', x: mapRect.x + 420, y: dockY, w: 44, h: 28 },
+    { id: 'KSKY', label: 'KSKY', x: mapRect.x + 8, y: dockY, w: 46, h: 28 },
+    { id: 'KVTX', label: 'KVTX', x: mapRect.x + 58, y: dockY, w: 46, h: 28 },
+    { id: 'KCRN', label: 'KCRN', x: mapRect.x + 108, y: dockY, w: 46, h: 28 },
+    { id: 'KAZR', label: 'KAZR', x: mapRect.x + 158, y: dockY, w: 46, h: 28 },
+    { id: 'MODE', label: 'DIR', x: mapRect.x + 210, y: dockY, w: 46, h: 28 },
+    { id: 'CLR', label: 'CLR', x: mapRect.x + 260, y: dockY, w: 40, h: 28 },
+    { id: 'FOLLOW', label: 'PLN', x: mapRect.x + 304, y: dockY, w: 42, h: 28 },
+    { id: 'ZOUT', label: '-', x: mapRect.x + 350, y: dockY, w: 26, h: 28 },
+    { id: 'ZIN', label: '+', x: mapRect.x + 380, y: dockY, w: 26, h: 28 },
+    { id: 'BIGMAP', label: 'MAP', x: mapRect.x + 410, y: dockY, w: 50, h: 28 },
   ];
 
   function drawCompactHorizon(state, cx, cy, r) {
@@ -766,8 +769,8 @@ export function createTeslaCockpitDisplay() {
     ctx.clip();
 
     const mpp = zoomLevels[zoomIdx];
-    const centerX = followPlane || zoomIdx > 0 ? state.position.x : WORLD_CENTER_X;
-    const centerZ = followPlane || zoomIdx > 0 ? state.position.z : WORLD_CENTER_Z;
+    const centerX = followPlane ? state.position.x : WORLD_CENTER_X;
+    const centerZ = followPlane ? state.position.z : WORLD_CENTER_Z;
 
     lastProjector = renderNavMap(ctx, mapRect, state, navTelemetry, {
       centerWorldX: centerX,
@@ -823,6 +826,7 @@ export function createTeslaCockpitDisplay() {
         label = isMulti ? 'LEG+' : 'DIR';
         active = isMulti;
       } else if (btn.id === 'FOLLOW') {
+        label = followPlane ? 'PLN' : 'WLD';
         active = followPlane;
       } else if (btn.id === activeId) {
         active = true;
@@ -871,7 +875,7 @@ export function createTeslaCockpitDisplay() {
       if (sx >= btn.x && sx <= btn.x + btn.w && sy >= btn.y && sy <= btn.y + btn.h) {
         hoverButtonId = btn.id;
         if (!isClick) return true;
-        if (btn.id === 'KSKY' || btn.id === 'KVTX' || btn.id === 'KCRN') {
+        if (btn.id === 'KSKY' || btn.id === 'KVTX' || btn.id === 'KCRN' || btn.id === 'KAZR') {
           nav.handleMapSelection({ kind: 'airport', airport: { id: btn.id } });
         } else if (btn.id === 'MODE') {
           nav.toggleRouteMode();

@@ -29,9 +29,9 @@ function init() {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x8bc6ec);
-  scene.fog = new THREE.FogExp2(0x9bd0ef, 0.000105);
+  scene.fog = new THREE.FogExp2(0x9bd0ef, 0.000055);
 
-  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.25, 24000);
+  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.25, 36000);
 
   // Lighting: Sky hemisphere + Sunlight with dynamic shadow frustum tracking the aircraft
   const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x3f5e36, 0.72);
@@ -117,6 +117,7 @@ function init() {
     cameraShake = 0;
     effects.clear();
     physics.reset();
+    world.preloadAround(physics.state.position.x, physics.state.position.z);
     aircraft.mesh.position.copy(physics.state.position);
     aircraft.mesh.quaternion.copy(physics.state.quaternion);
     const navTelemetry = nav.getTelemetry(physics.state.position, physics.state.airspeedKnots);
@@ -398,7 +399,7 @@ function init() {
 
     aircraft.updateVisuals(state, dt, elapsed, navTelemetry, remotePlanes);
     effects.update(dt);
-    world.update(dt, elapsed);
+    world.update(dt, elapsed, state.position);
 
     // Keep sunlight shadow box centered near aircraft
     sunLight.position.copy(state.position).add(sunOffset);
